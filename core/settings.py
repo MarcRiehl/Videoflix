@@ -179,7 +179,13 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
 }
+
 AUTH_USER_MODEL = 'auth_app.User'
+
+AUTHENTICATION_BACKENDS = [
+    "auth_app.api.backends.EmailBackend",
+    "auth_app.api.backends.UsernameBackend",
+]
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),

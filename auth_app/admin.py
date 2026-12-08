@@ -1,3 +1,20 @@
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin
+from .models import User
+from .api.forms import UsernameAdminAuthenticationForm
 
-# Register your models here.
+
+admin.site.login_form = UsernameAdminAuthenticationForm
+
+@admin.register(User)
+class CustomUserAdmin(UserAdmin):
+    ordering = ("username",)
+
+    list_display = (
+        "username",
+        "email",
+        "is_active",
+        "is_staff",
+    )
+
+    search_fields = ("username", "email")
