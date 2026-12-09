@@ -1,6 +1,6 @@
 from django.conf import settings
 from rest_framework_simplejwt.views import TokenObtainPairView
-from .serializers import EmailTokenObtainPairSerializer, RegistrationSerializer
+from .serializers import EmailTokenObtainPairSerializer, RegistrationSerializer, PasswordResetSerializer, PasswordConfirmSerializer
 from rest_framework.views import APIView
 
 from django.db import transaction
@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny
-from .emails import send_activation_email
+from .emails import send_activation_email, send_password_reset_email, password_reset_token
 from rest_framework_simplejwt.tokens import AccessToken
 
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -241,8 +241,60 @@ class CookieTokenRefreshView(APIView):
         return response
 
 class PasswordResetView(APIView):
-    pass
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+        serializer = PasswordResetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data["email"]
+
+        user = User.objects.filter(
+            email__iexact=email,
+            is_active=True
+        ).first()
+
+        if user:
+            send_password_reset_email(user)
+
+        return Response(
+            {
+                "detail": "An email has been sent to reset your password."
+            },
+            status=status.HTTP_200_OK
+        )
 
 class PasswordConfirmView(APIView):
-    pass
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request, uidb64, token):
+        try:
+            uid = urlsafe_base64_decode(uidb64).decode()
+            user = User.objects.get(pk=uid, is_active=True)
+
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+            return Response(
+                {"detail": "Invalid password reset link."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if not password_reset_token.check_token(user, token):
+            return Response(
+                {"detail": "Invalid or expired reset token."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        serializer = PasswordConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user.set_password(serializer.validated_data["password"])
+        user.save(update_fields=["password"])
+
+        return Response(
+            {"detail": "Password successfully reset."},
+            status=status.HTTP_200_OK
+        )
+
 

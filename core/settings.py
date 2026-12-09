@@ -221,4 +221,6 @@ SIMPLE_JWT = {
     'BLACKLIST_AFTER_ROTATION': True,
 }
 
+PASSWORD_RESET_TIMEOUT = timedelta(hours=20).total_seconds()
+
 LOGO_URL = "https://www.marc-riehl.de/assets/img/videoflix/logo-videoflix.svg"
