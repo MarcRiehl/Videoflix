@@ -3,12 +3,7 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.utils.http import urlsafe_base64_encode
 from django.utils.encoding import force_bytes
-from django.contrib.auth.tokens import PasswordResetTokenGenerator
-
-from .utils import account_activation_token
-
-password_reset_token = PasswordResetTokenGenerator()
-
+from .utils import (account_activation_token, password_reset_token)
 
 def send_activation_email(user):
     """Send HTML account activation email."""

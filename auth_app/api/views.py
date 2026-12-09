@@ -9,14 +9,13 @@ from django.contrib.auth import get_user_model
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny
-from .emails import send_activation_email, send_password_reset_email, password_reset_token
+from .emails import send_activation_email, send_password_reset_email
 from rest_framework_simplejwt.tokens import AccessToken
 
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
-
-from .utils import account_activation_token
+from .utils import (account_activation_token,password_reset_token)
 
 
 User = get_user_model()
