@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from .emails import send_activation_email
+from rest_framework_simplejwt.tokens import AccessToken
 
 from .utils import account_activation_token
 
@@ -73,5 +74,58 @@ class ActivationView(APIView):
         )
 
 
+
 class LoginView(TokenObtainPairView):
     serializer_class = EmailTokenObtainPairSerializer
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+
+        try:
+            serializer.is_valid(raise_exception=True)
+        except Exception:
+            return Response(
+                {"detail": "Invalid email or password."},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        access = serializer.validated_data["access"]
+        refresh = serializer.validated_data["refresh"]
+
+        user = self.get_user_from_token(access)
+
+        response = Response(
+            {
+                "detail": "Login successfully!",
+                "user": {
+                    "id": user.id,
+                    "username": user.username,
+                    "email": user.email
+                }
+            },
+            status=status.HTTP_200_OK
+        )
+
+        response.set_cookie(
+            key="access_token",
+            value=str(access),
+            httponly=True,
+            secure=not settings.DEBUG,
+            samesite="Lax",
+            path="/"
+        )
+
+        response.set_cookie(
+            key="refresh_token",
+            value=str(refresh),
+            httponly=True,
+            secure=not settings.DEBUG,
+            samesite="Lax",
+            path="/"
+        )
+
+        return response
+
+    def get_user_from_token(self, access):
+        token = AccessToken(str(access))
+        return User.objects.get(id=token["user_id"])
