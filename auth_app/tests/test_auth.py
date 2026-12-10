@@ -208,6 +208,14 @@ class RegistrationViewTests(TestCase):
         self.assertEqual(mail.outbox[0].to, ["new@example.com"])
         self.assertIn("/activate/", mail.outbox[0].body)
 
+    def test_activation_email_greets_username(self):
+        self.client.post(self.url, self.payload, format="json")
+
+        email = mail.outbox[0]
+        html_content = email.alternatives[0][0]
+        self.assertIn("Hello new,", email.body)
+        self.assertIn("<p>Hello new,</p>", html_content)
+
     def test_register_duplicate_email(self):
         create_user(email="new@example.com")
 

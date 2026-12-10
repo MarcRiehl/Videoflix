@@ -3,6 +3,7 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.utils.http import urlsafe_base64_encode
 from django.utils.encoding import force_bytes
+from django.utils.html import escape
 from .utils import (account_activation_token, password_reset_token)
 
 def send_activation_email(user):
@@ -21,7 +22,7 @@ def send_activation_email(user):
 
     # Plain text version
     text_content = f"""
-Hello,
+Hello {user.username},
 
 Thank you for registering with Videoflix.
 To complete your registration and verify your email address,
@@ -106,7 +107,7 @@ Your Videoflix team!
                                 text-align: left;
                             ">
 
-                                <p>Hello,</p>
+                                <p>Hello {escape(user.username)},</p>
 
                                 <p>
                                     Thank you for registering with Videoflix.
