@@ -1,6 +1,6 @@
 from django.urls import path
-from .views import VideosListView
+from .views import VideoListView
 
 urlpatterns = [
-    path("video/", VideosListView.as_view(), name="list-videos"),
+    path("video/", VideoListView.as_view(), name="list-videos"),
 ]
