@@ -187,7 +187,8 @@ STORAGES = {
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
 if DEBUG:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    # Prints the plain text mail readable, so links can be copied
+    EMAIL_BACKEND = "auth_app.api.emails.ReadableConsoleEmailBackend"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 

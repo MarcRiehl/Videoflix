@@ -1,9 +1,11 @@
+import io
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.mail import EmailMultiAlternatives
 from django.test import TestCase
 from django.urls import reverse
 from django.utils.encoding import force_bytes
@@ -14,6 +16,7 @@ from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from auth_app.api.authentication import CookieJWTAuthentication
+from auth_app.api.emails import ReadableConsoleEmailBackend
 from auth_app.api.serializers import (
     PasswordConfirmSerializer,
     RegistrationSerializer,
@@ -301,6 +304,33 @@ class RegistrationViewTests(TestCase):
             self.client.post(self.url, self.payload, format="json")
 
         self.assertFalse(User.objects.filter(email="new@example.com").exists())
+
+
+class ReadableConsoleEmailBackendTests(TestCase):
+
+    def test_prints_plain_link_without_encoding(self):
+        stream = io.StringIO()
+        backend = ReadableConsoleEmailBackend(stream=stream)
+        link = (
+            "http://127.0.0.1:5500/pages/auth/activate.html"
+            "?uid=Nw&token=abc123-" + "f" * 32
+        )
+        message = EmailMultiAlternatives(
+            subject="Activate",
+            body=f"Hello,\n\n{link}\n",
+            from_email="noreply@example.com",
+            to=["user@example.com"],
+        )
+        message.attach_alternative(f'<a href="{link}">x</a>', "text/html")
+
+        backend.send_messages([message])
+
+        output = stream.getvalue()
+        self.assertIn(link, output)
+        self.assertIn("To: user@example.com", output)
+        self.assertIn("Subject: Activate", output)
+        self.assertNotIn("=3D", output)
+        self.assertNotIn("<a href", output)
 
 
 class ActivationViewTests(TestCase):

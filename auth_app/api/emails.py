@@ -1,6 +1,9 @@
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.core.mail.backends.console import (
+    EmailBackend as ConsoleEmailBackend,
+)
 from django.utils.http import urlencode, urlsafe_base64_encode
 from django.utils.encoding import force_bytes
 from django.utils.html import escape
@@ -15,6 +18,26 @@ def build_frontend_url(page, uid, token):
     """Build a frontend link like <page>?uid=<uid>&token=<token>."""
     query = urlencode({"uid": uid, "token": token})
     return f"{settings.FRONTEND_URL}/{page}?{query}"
+
+
+class ReadableConsoleEmailBackend(ConsoleEmailBackend):
+    """Development backend that prints the plain text part undecoded.
+
+    The default console backend prints the raw MIME message, where links
+    are quoted-printable encoded (=3D, soft line breaks) and cannot be
+    copied directly.
+    """
+
+    def write_message(self, message):
+        separator = "-" * 79
+        self.stream.write(
+            f"{separator}\n"
+            f"From: {message.from_email}\n"
+            f"To: {', '.join(message.to)}\n"
+            f"Subject: {message.subject}\n"
+            f"{message.body}\n"
+            f"{separator}\n"
+        )
 
 def send_activation_email(user):
     """Send HTML account activation email."""
