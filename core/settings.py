@@ -186,11 +186,8 @@ STORAGES = {
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-if DEBUG:
-    # Prints the plain text mail readable, so links can be copied
-    EMAIL_BACKEND = "auth_app.api.emails.ReadableConsoleEmailBackend"
-else:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+# Mails are always sent via SMTP, also with DEBUG=True
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 
 EMAIL_HOST = os.environ.get("EMAIL_HOST", default="localhost")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", default=587))
