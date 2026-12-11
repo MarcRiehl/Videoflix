@@ -437,6 +437,43 @@ class VideoListViewTests(MediaTestCase):
 
 
 @patch("videoflix_app.signals.django_rq.enqueue")
+class VideoAdminTests(MediaTestCase):
+
+    def setUp(self):
+        self.admin_user = User.objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            password="Str0ng!Passw0rd",
+        )
+        self.client.force_login(self.admin_user)
+
+    def test_is_converted_is_read_only(self, _):
+        video = create_video()
+        url = reverse("admin:videoflix_app_video_change", args=[video.pk])
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        form_fields = response.context["adminform"].form.fields
+        self.assertNotIn("is_converted", form_fields)
+
+    def test_post_cannot_set_is_converted(self, _):
+        video = create_video()
+        url = reverse("admin:videoflix_app_video_change", args=[video.pk])
+
+        response = self.client.post(url, {
+            "title": video.title,
+            "description": video.description,
+            "category": video.category,
+            "is_converted": "on",
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_302_FOUND)
+        video.refresh_from_db()
+        self.assertFalse(video.is_converted)
+
+
+@patch("videoflix_app.signals.django_rq.enqueue")
 class VideoListCacheTests(MediaTestCase):
 
     def setUp(self):

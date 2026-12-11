@@ -1,9 +1,11 @@
 from django.contrib import admin
 from .models import Video
 
+
 @admin.register(Video)
 class VideoAdmin(admin.ModelAdmin):
-    list_display = ("id", "title", "category", "created_at")
-    list_filter = ("category",)
+    list_display = ("id", "title", "category", "is_converted", "created_at")
+    list_filter = ("category", "is_converted")
     search_fields = ("title", "description")
-    readonly_fields = ("created_at",)
+    # is_converted is only set by the conversion task (convert_video)
+    readonly_fields = ("created_at", "is_converted")
