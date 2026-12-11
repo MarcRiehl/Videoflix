@@ -1,13 +1,24 @@
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.core.mail.backends.console import (
-    EmailBackend as ConsoleEmailBackend,
-)
 from django.utils.http import urlencode, urlsafe_base64_encode
 from django.utils.encoding import force_bytes
 from django.utils.html import escape
 from .utils import (account_activation_token, password_reset_token)
+
+# Button styles kept on one line and set on both the cell and the link,
+# because many mail clients drop multi-line or cell-only styles
+BUTTON_COLOR = "#1223d9"
+BUTTON_CELL_STYLE = (
+    f"border-radius: 24px; background-color: {BUTTON_COLOR};"
+)
+BUTTON_LINK_STYLE = (
+    "display: inline-block; padding: 12px 24px; "
+    f"background-color: {BUTTON_COLOR}; border: 1px solid {BUTTON_COLOR}; "
+    "border-radius: 24px; color: #ffffff; "
+    "font-family: Arial, Helvetica, sans-serif; font-size: 16px; "
+    "font-weight: bold; line-height: 20px; text-decoration: none;"
+)
 
 # Frontend pages that read uid and token from the query string
 ACTIVATION_PAGE = "pages/auth/activate.html"
@@ -18,26 +29,6 @@ def build_frontend_url(page, uid, token):
     """Build a frontend link like <page>?uid=<uid>&token=<token>."""
     query = urlencode({"uid": uid, "token": token})
     return f"{settings.FRONTEND_URL}/{page}?{query}"
-
-
-class ReadableConsoleEmailBackend(ConsoleEmailBackend):
-    """Development backend that prints the plain text part undecoded.
-
-    The default console backend prints the raw MIME message, where links
-    are quoted-printable encoded (=3D, soft line breaks) and cannot be
-    copied directly.
-    """
-
-    def write_message(self, message):
-        separator = "-" * 79
-        self.stream.write(
-            f"{separator}\n"
-            f"From: {message.from_email}\n"
-            f"To: {', '.join(message.to)}\n"
-            f"Subject: {message.subject}\n"
-            f"{message.body}\n"
-            f"{separator}\n"
-        )
 
 def send_activation_email(user):
     """Send HTML account activation email."""
@@ -155,27 +146,13 @@ Your Videoflix team!
                                     style="margin: 25px 0;"
                                 >
                                     <tr>
-                                        <td
-                                            align="left"
-                                            bgcolor="#1223d9"
-                                            style="border-radius: 24px;"
-                                        >
-                                            <a
-                                                href="{escape(activation_url)}"
-                                                target="_blank"
-                                                style="
-                                                    display: inline-block;
-                                                    padding: 12px 24px;
-                                                    color: #ffffff;
-                                                    font-family: Arial, Helvetica, sans-serif;
-                                                    font-size: 16px;
-                                                    font-weight: bold;
-                                                    text-decoration: none;
-                                                    border-radius: 6px;
-                                                "
-                                            >
-                                                Activate account
-                                            </a>
+                                        <td align="left"
+                                            bgcolor="{BUTTON_COLOR}"
+                                            style="{BUTTON_CELL_STYLE}">
+                                            <a href="{escape(activation_url)}"
+                                               target="_blank"
+                                               style="{BUTTON_LINK_STYLE}"
+                                            >Activate account</a>
                                         </td>
                                     </tr>
                                 </table>
@@ -282,20 +259,13 @@ Your Videoflix team!
                                        cellpadding="0" border="0"
                                        style="margin:25px 0;">
                                     <tr>
-                                        <td bgcolor="#1223d9"
-                                            style="border-radius:24px;">
+                                        <td align="left"
+                                            bgcolor="{BUTTON_COLOR}"
+                                            style="{BUTTON_CELL_STYLE}">
                                             <a href="{escape(reset_url)}"
                                                target="_blank"
-                                               style="display:inline-block;
-                                                      padding:12px 24px;
-                                                      color:#ffffff;
-                                                      font-family:Arial, sans-serif;
-                                                      font-size:16px;
-                                                      font-weight:bold;
-                                                      text-decoration:none;
-                                                      border-radius:24px;">
-                                                Reset password
-                                            </a>
+                                               style="{BUTTON_LINK_STYLE}"
+                                            >Reset password</a>
                                         </td>
                                     </tr>
                                 </table>
