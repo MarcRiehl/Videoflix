@@ -1,8 +1,11 @@
+from django.http import FileResponse, Http404
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
 
 from videoflix_app.models import Video
 from .serializers import VideoSerializer
+from .utils import MANIFEST_NAME, SEGMENT_PATTERN, get_hls_file_path
 
 
 class VideoListView(ListAPIView):
@@ -10,3 +13,37 @@ class VideoListView(ListAPIView):
     queryset = Video.objects.filter(is_converted=True) # nur fertig konvertierte Videos werden ausgegeben
     serializer_class = VideoSerializer
     permission_classes = [IsAuthenticated]
+
+
+class HlsFileView(APIView):
+    """Base view that streams one HLS file of a converted video."""
+
+    permission_classes = [IsAuthenticated]
+    content_type = None
+
+    def get_hls_response(self, movie_id, resolution, filename):
+        if not Video.objects.filter(pk=movie_id, is_converted=True).exists():
+            raise Http404("Video not found.")
+
+        path = get_hls_file_path(movie_id, resolution, filename)
+        return FileResponse(open(path, "rb"), content_type=self.content_type)
+
+
+class VideoManifestView(HlsFileView):
+    """GET /api/video/<movie_id>/<resolution>/index.m3u8"""
+
+    content_type = "application/vnd.apple.mpegurl"
+
+    def get(self, request, movie_id, resolution):
+        return self.get_hls_response(movie_id, resolution, MANIFEST_NAME)
+
+
+class VideoSegmentView(HlsFileView):
+    """GET /api/video/<movie_id>/<resolution>/<segment>/"""
+
+    content_type = "video/MP2T"
+
+    def get(self, request, movie_id, resolution, segment):
+        if not SEGMENT_PATTERN.match(segment):
+            raise Http404("Segment not found.")
+        return self.get_hls_response(movie_id, resolution, segment)

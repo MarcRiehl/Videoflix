@@ -1,8 +1,10 @@
 import os
+import re
 import shutil
 import subprocess
 
 from django.conf import settings
+from django.http import Http404
 
 
 # Target heights of the HLS renditions, keyed by the resolution name used
@@ -14,7 +16,10 @@ RESOLUTIONS = {
 }
 
 HLS_ROOT = "hls"
+MANIFEST_NAME = "index.m3u8"
 SEGMENT_DURATION = 10
+# Segment names as written by ffmpeg (-hls_segment_filename %03d.ts)
+SEGMENT_PATTERN = re.compile(r"^\d+\.ts$")
 THUMBNAIL_DIR = "thumbnails"
 THUMBNAIL_SECOND = 1
 
@@ -50,8 +55,27 @@ def convert_to_hls(source_path, output_dir, height):
         "-hls_time", str(SEGMENT_DURATION),
         "-hls_playlist_type", "vod",
         "-hls_segment_filename", os.path.join(output_dir, "%03d.ts"),
-        os.path.join(output_dir, "index.m3u8"),
+        os.path.join(output_dir, MANIFEST_NAME),
     ])
+
+
+def get_hls_file_path(video_id, resolution, filename):
+    """Return the path of an existing HLS file or raise Http404.
+
+    Only known resolutions, the manifest and ffmpeg segment names are
+    accepted, so no path outside the HLS directory can be requested.
+    """
+    is_valid_name = (
+        filename == MANIFEST_NAME or SEGMENT_PATTERN.match(filename)
+    )
+    if resolution not in RESOLUTIONS or not is_valid_name:
+        raise Http404("File not found.")
+
+    path = os.path.join(get_hls_dir(video_id, resolution), filename)
+    if not os.path.isfile(path):
+        raise Http404("File not found.")
+
+    return path
 
 
 def create_thumbnail(source_path, video_id):

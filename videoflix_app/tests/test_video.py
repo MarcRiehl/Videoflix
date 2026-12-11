@@ -5,6 +5,7 @@ from unittest.mock import call, patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import Http404
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework import status
@@ -228,6 +229,147 @@ class FfmpegUtilsTests(MediaTestCase):
         seconds = [c.args[0][c.args[0].index("-ss") + 1]
                    for c in mock_run.call_args_list]
         self.assertEqual(seconds, ["1", "0"])
+
+
+@patch("videoflix_app.signals.django_rq.enqueue")
+class HlsViewTests(MediaTestCase):
+
+    MANIFEST = b"#EXTM3U\n#EXTINF:10.0,\n000.ts\n#EXT-X-ENDLIST\n"
+    SEGMENT = b"\x47segment-bytes"
+
+    def setUp(self):
+        with patch("videoflix_app.signals.django_rq.enqueue"):
+            self.video = create_video(is_converted=True)
+        self.write_hls_file("720p", "index.m3u8", self.MANIFEST)
+        self.write_hls_file("720p", "000.ts", self.SEGMENT)
+
+        self.client = APIClient()
+        user = User.objects.create_user(
+            username="viewer",
+            email="viewer@example.com",
+            password="Str0ng!Passw0rd",
+        )
+        self.client.cookies["access_token"] = str(
+            AccessToken.for_user(user)
+        )
+
+    def tearDown(self):
+        utils.delete_hls_files(self.video.pk)
+
+    def write_hls_file(self, resolution, filename, content):
+        directory = utils.get_hls_dir(self.video.pk, resolution)
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, filename), "wb") as hls_file:
+            hls_file.write(content)
+
+    def manifest_url(self, resolution="720p", movie_id=None):
+        return reverse(
+            "video-manifest", args=[movie_id or self.video.pk, resolution]
+        )
+
+    def segment_url(self, segment="000.ts", resolution="720p"):
+        return reverse(
+            "video-segment", args=[self.video.pk, resolution, segment]
+        )
+
+    def get_content(self, response):
+        return b"".join(response.streaming_content)
+
+    def test_manifest_success(self, _):
+        response = self.client.get(self.manifest_url())
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response["Content-Type"], "application/vnd.apple.mpegurl"
+        )
+        self.assertEqual(self.get_content(response), self.MANIFEST)
+
+    def test_manifest_requires_authentication(self, _):
+        response = APIClient().get(self.manifest_url())
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_manifest_unknown_video(self, _):
+        response = self.client.get(self.manifest_url(movie_id=999999))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_manifest_unconverted_video(self, _):
+        Video.objects.filter(pk=self.video.pk).update(is_converted=False)
+
+        response = self.client.get(self.manifest_url())
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_manifest_invalid_resolution(self, _):
+        response = self.client.get(self.manifest_url(resolution="4k"))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_manifest_missing_file(self, _):
+        response = self.client.get(self.manifest_url(resolution="480p"))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_segment_success(self, _):
+        response = self.client.get(self.segment_url())
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response["Content-Type"], "video/MP2T")
+        self.assertEqual(self.get_content(response), self.SEGMENT)
+
+    def test_segment_without_trailing_slash(self, _):
+        url = f"/api/video/{self.video.pk}/720p/000.ts"
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response["Content-Type"], "video/MP2T")
+
+    def test_segment_requires_authentication(self, _):
+        response = APIClient().get(self.segment_url())
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_segment_missing_file(self, _):
+        response = self.client.get(self.segment_url(segment="999.ts"))
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_segment_invalid_name(self, _):
+        for segment in ("index.m3u8", "000.mp4", "abc.ts", ".ts"):
+            with self.subTest(segment=segment):
+                response = self.client.get(self.segment_url(segment=segment))
+
+                self.assertEqual(
+                    response.status_code, status.HTTP_404_NOT_FOUND
+                )
+
+    def test_segment_path_traversal(self, _):
+        urls = [
+            f"/api/video/{self.video.pk}/720p/..%2F..%2Fsecret.ts/",
+            f"/api/video/{self.video.pk}/..%2F720p/000.ts/",
+            f"/api/video/{self.video.pk}/720p/%2E%2E/",
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                response = self.client.get(url)
+
+                self.assertEqual(
+                    response.status_code, status.HTTP_404_NOT_FOUND
+                )
+
+    def test_get_hls_file_path_rejects_traversal(self, _):
+        for resolution, filename in [
+            ("720p", "../720p/000.ts"),
+            ("../720p", "000.ts"),
+            ("720p", "/etc/passwd"),
+        ]:
+            with self.subTest(resolution=resolution, filename=filename):
+                with self.assertRaises(Http404):
+                    utils.get_hls_file_path(
+                        self.video.pk, resolution, filename
+                    )
 
 
 @patch("videoflix_app.signals.django_rq.enqueue")
