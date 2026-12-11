@@ -1,5 +1,7 @@
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase
@@ -206,7 +208,22 @@ class RegistrationViewTests(TestCase):
 
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["new@example.com"])
-        self.assertIn("/activate/", mail.outbox[0].body)
+        self.assertIn("/pages/auth/activate.html?uid=", mail.outbox[0].body)
+
+    def test_activation_link_matches_frontend(self):
+        response = self.client.post(self.url, self.payload, format="json")
+
+        user = User.objects.get(email="new@example.com")
+        expected = (
+            f"{settings.FRONTEND_URL}/pages/auth/activate.html"
+            f"?uid={encode_uid(user)}&token={response.data['token']}"
+        )
+        email = mail.outbox[0]
+        self.assertIn(expected, email.body)
+        self.assertIn(
+            f'href="{expected.replace("&", "&amp;")}"',
+            email.alternatives[0][0],
+        )
 
     def test_activation_email_greets_username(self):
         self.client.post(self.url, self.payload, format="json")
@@ -574,7 +591,29 @@ class PasswordResetViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["user@example.com"])
-        self.assertIn("/password-confirm/", mail.outbox[0].body)
+        self.assertIn(
+            "/pages/auth/confirm_password.html?uid=", mail.outbox[0].body
+        )
+
+    def test_reset_link_matches_frontend_and_is_valid(self):
+        self.client.post(
+            self.url, {"email": "user@example.com"}, format="json"
+        )
+
+        body = mail.outbox[0].body
+        link = next(
+            line for line in body.splitlines()
+            if "confirm_password.html" in line
+        ).strip()
+        query = parse_qs(urlparse(link).query)
+
+        self.assertTrue(link.startswith(
+            f"{settings.FRONTEND_URL}/pages/auth/confirm_password.html?"
+        ))
+        self.assertEqual(query["uid"], [encode_uid(self.user)])
+        self.assertTrue(
+            password_reset_token.check_token(self.user, query["token"][0])
+        )
 
     def test_reset_email_case_insensitive(self):
         response = self.client.post(

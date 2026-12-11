@@ -1,10 +1,20 @@
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.utils.http import urlsafe_base64_encode
+from django.utils.http import urlencode, urlsafe_base64_encode
 from django.utils.encoding import force_bytes
 from django.utils.html import escape
 from .utils import (account_activation_token, password_reset_token)
+
+# Frontend pages that read uid and token from the query string
+ACTIVATION_PAGE = "pages/auth/activate.html"
+PASSWORD_CONFIRM_PAGE = "pages/auth/confirm_password.html"
+
+
+def build_frontend_url(page, uid, token):
+    """Build a frontend link like <page>?uid=<uid>&token=<token>."""
+    query = urlencode({"uid": uid, "token": token})
+    return f"{settings.FRONTEND_URL}/{page}?{query}"
 
 def send_activation_email(user):
     """Send HTML account activation email."""
@@ -12,9 +22,7 @@ def send_activation_email(user):
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = account_activation_token.make_token(user)
 
-    activation_url = (
-        f"{settings.FRONTEND_URL}/activate/{uid}/{token}/"
-    )
+    activation_url = build_frontend_url(ACTIVATION_PAGE, uid, token)
 
     logo_url = settings.LOGO_URL
 
@@ -130,7 +138,7 @@ Your Videoflix team!
                                             style="border-radius: 24px;"
                                         >
                                             <a
-                                                href="{activation_url}"
+                                                href="{escape(activation_url)}"
                                                 target="_blank"
                                                 style="
                                                     display: inline-block;
@@ -192,9 +200,7 @@ def send_password_reset_email(user):
     token = password_reset_token.make_token(user)
     logo_url = settings.LOGO_URL
 
-    reset_url = (
-        f"{settings.FRONTEND_URL}/password-confirm/{uid}/{token}/"
-    )
+    reset_url = build_frontend_url(PASSWORD_CONFIRM_PAGE, uid, token)
 
     subject = "Reset your Videoflix password"
 
@@ -255,7 +261,7 @@ Your Videoflix team!
                                     <tr>
                                         <td bgcolor="#1223d9"
                                             style="border-radius:24px;">
-                                            <a href="{reset_url}"
+                                            <a href="{escape(reset_url)}"
                                                target="_blank"
                                                style="display:inline-block;
                                                       padding:12px 24px;
