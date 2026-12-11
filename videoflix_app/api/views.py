@@ -18,7 +18,9 @@ from .utils import (
 
 class VideoListView(ListAPIView):
 
-    queryset = Video.objects.filter(is_converted=True) # nur fertig konvertierte Videos werden ausgegeben
+    queryset = Video.objects.filter(is_converted=True).order_by(
+        "-created_at", "-id"
+    )  # nur fertig konvertierte Videos werden ausgegeben
     serializer_class = VideoSerializer
     permission_classes = [IsAuthenticated]
 

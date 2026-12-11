@@ -1,6 +1,7 @@
 import os
 import shutil
 import tempfile
+from datetime import timedelta
 from unittest.mock import call, patch
 
 from django.conf import settings
@@ -10,6 +11,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
@@ -417,6 +419,46 @@ class VideoListViewTests(MediaTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual([v["id"] for v in response.data], [converted.pk])
+
+    def test_ordered_by_created_at_desc(self, _):
+        old = create_video(title="Old", is_converted=True)
+        middle = create_video(title="Middle", is_converted=True)
+        new = create_video(title="New", is_converted=True)
+        now = timezone.now()
+        for video, days in ((old, 3), (middle, 2), (new, 1)):
+            Video.objects.filter(pk=video.pk).update(
+                created_at=now - timedelta(days=days)
+            )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            [v["title"] for v in response.data], ["New", "Middle", "Old"]
+        )
+
+    def test_order_within_category_is_newest_first(self, _):
+        now = timezone.now()
+        for title, category, days in (
+            ("Drama old", "Drama", 5),
+            ("Action new", "Action", 1),
+            ("Drama new", "Drama", 2),
+            ("Action old", "Action", 4),
+        ):
+            video = create_video(
+                title=title, category=category, is_converted=True
+            )
+            Video.objects.filter(pk=video.pk).update(
+                created_at=now - timedelta(days=days)
+            )
+
+        response = self.client.get(self.url)
+
+        dramas = [v["title"] for v in response.data
+                  if v["category"] == "Drama"]
+        actions = [v["title"] for v in response.data
+                   if v["category"] == "Action"]
+        self.assertEqual(dramas, ["Drama new", "Drama old"])
+        self.assertEqual(actions, ["Action new", "Action old"])
 
     def test_response_fields(self, _):
         create_video(is_converted=True)
