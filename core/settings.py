@@ -120,6 +120,9 @@ CACHES = {
     }
 }
 
+# Lifetime of cached API responses (video list) in seconds
+CACHE_TTL = 60 * 15
+
 RQ_QUEUES = {
     'default': {
         'HOST': os.environ.get("REDIS_HOST", default="redis"),

@@ -1,6 +1,7 @@
 from videoflix_app.models import Video
 from .utils import (
     RESOLUTIONS,
+    clear_video_list_cache,
     convert_to_hls,
     create_thumbnail,
     delete_hls_files,
@@ -29,3 +30,6 @@ def convert_video(video_id):
 
     # update() does not send post_save, so no new conversion is triggered
     Video.objects.filter(pk=video_id).update(**fields)
+    # update() bypasses the signals, so the converted video has to be
+    # made visible in the cached list here
+    clear_video_list_cache()

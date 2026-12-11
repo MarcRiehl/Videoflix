@@ -4,6 +4,7 @@ import shutil
 import subprocess
 
 from django.conf import settings
+from django.core.cache import cache
 from django.http import Http404
 
 
@@ -22,6 +23,17 @@ SEGMENT_DURATION = 10
 SEGMENT_PATTERN = re.compile(r"^\d+\.ts$")
 THUMBNAIL_DIR = "thumbnails"
 THUMBNAIL_SECOND = 1
+VIDEO_LIST_CACHE_PREFIX = "video_list"
+
+
+def get_video_list_cache_key(request):
+    """Cache key per host, because thumbnail URLs are absolute."""
+    return f"{VIDEO_LIST_CACHE_PREFIX}:{request.get_host()}"
+
+
+def clear_video_list_cache():
+    """Remove all cached video lists (django-redis pattern delete)."""
+    cache.delete_pattern(f"{VIDEO_LIST_CACHE_PREFIX}:*")
 
 
 def get_hls_dir(video_id, resolution=None):

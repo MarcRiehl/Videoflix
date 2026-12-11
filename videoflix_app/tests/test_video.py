@@ -3,7 +3,9 @@ import shutil
 import tempfile
 from unittest.mock import call, patch
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.test import TestCase, override_settings
@@ -20,6 +22,14 @@ from videoflix_app.models import Video
 User = get_user_model()
 TEMP_MEDIA_ROOT = tempfile.mkdtemp()
 
+# Separate key prefix, so tests never touch the real cached data
+TEST_CACHES = {
+    "default": {
+        **settings.CACHES["default"],
+        "KEY_PREFIX": "videoflix_test",
+    }
+}
+
 
 def create_video(title="Test video", **kwargs):
     """Create a video with a small dummy upload."""
@@ -34,9 +44,14 @@ def create_video(title="Test video", **kwargs):
     )
 
 
-@override_settings(MEDIA_ROOT=TEMP_MEDIA_ROOT)
+@override_settings(MEDIA_ROOT=TEMP_MEDIA_ROOT, CACHES=TEST_CACHES)
 class MediaTestCase(TestCase):
-    """Base class that keeps uploaded test files out of the real media."""
+    """Base class that keeps test files and cache out of the real data."""
+
+    def _pre_setup(self):
+        super()._pre_setup()
+        # Only deletes keys with the test prefix
+        cache.delete_pattern("*")
 
     @classmethod
     def tearDownClass(cls):
@@ -55,10 +70,12 @@ class VideoSignalTests(MediaTestCase):
 
     def test_enqueue_waits_for_commit(self, mock_enqueue):
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
-            create_video()
+            video = create_video()
 
         mock_enqueue.assert_not_called()
-        self.assertEqual(len(callbacks), 1)
+        for callback in callbacks:
+            callback()
+        mock_enqueue.assert_called_once_with(convert_video, video.pk)
 
     def test_new_video_is_not_converted(self, mock_enqueue):
         video = create_video()
@@ -417,3 +434,109 @@ class VideoListViewTests(MediaTestCase):
                 "category",
             },
         )
+
+
+@patch("videoflix_app.signals.django_rq.enqueue")
+class VideoListCacheTests(MediaTestCase):
+
+    def setUp(self):
+        self.client = APIClient()
+        self.url = reverse("list-videos")
+        user = User.objects.create_user(
+            username="viewer",
+            email="viewer@example.com",
+            password="Str0ng!Passw0rd",
+        )
+        self.client.cookies["access_token"] = str(
+            AccessToken.for_user(user)
+        )
+
+    def get_titles(self, **extra):
+        response = self.client.get(self.url, **extra)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return [video["title"] for video in response.data]
+
+    def test_response_is_cached(self, _):
+        create_video(title="First", is_converted=True)
+        self.get_titles()
+
+        cached = cache.get("video_list:testserver")
+
+        self.assertEqual([video["title"] for video in cached], ["First"])
+
+    def test_cached_response_served_without_db_change(self, _):
+        create_video(title="First", is_converted=True)
+        self.get_titles()
+
+        # Without commit the invalidation does not run, the cache answers
+        Video.objects.create(
+            title="Second", description="x", is_converted=True
+        )
+
+        self.assertEqual(self.get_titles(), ["First"])
+
+    def test_cache_uses_ttl_setting(self, _):
+        with patch("videoflix_app.api.views.cache") as mock_cache:
+            mock_cache.get.return_value = None
+            self.get_titles()
+
+        args = mock_cache.set.call_args.args
+        self.assertEqual(args[0], "video_list:testserver")
+        self.assertEqual(args[2], settings.CACHE_TTL)
+
+    def test_cache_key_per_host(self, _):
+        create_video(title="First", is_converted=True)
+        self.get_titles()
+        self.get_titles(HTTP_HOST="localhost")
+
+        self.assertIsNotNone(cache.get("video_list:testserver"))
+        self.assertIsNotNone(cache.get("video_list:localhost"))
+
+    def test_unauthenticated_gets_no_cached_data(self, _):
+        create_video(title="First", is_converted=True)
+        self.get_titles()
+
+        response = APIClient().get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_save_clears_cache_after_commit(self, _):
+        video = create_video(title="Old title", is_converted=True)
+        self.get_titles()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            video.title = "New title"
+            video.save()
+
+        self.assertIsNone(cache.get("video_list:testserver"))
+        self.assertEqual(self.get_titles(), ["New title"])
+
+    def test_delete_clears_cache_after_commit(self, _):
+        video = create_video(title="Deleted", is_converted=True)
+        self.get_titles()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            video.delete()
+
+        self.assertEqual(self.get_titles(), [])
+
+    @patch("videoflix_app.api.tasks.create_thumbnail", return_value=None)
+    @patch("videoflix_app.api.tasks.convert_to_hls")
+    def test_conversion_clears_cache(self, _hls, _thumb, _enqueue):
+        video = create_video(title="New video")
+        self.assertEqual(self.get_titles(), [])
+
+        convert_video(video.pk)
+
+        self.assertEqual(self.get_titles(), ["New video"])
+
+    def test_clear_only_removes_video_lists(self, _):
+        cache.set("video_list:a", [1])
+        cache.set("video_list:b", [2])
+        cache.set("other_key", "keep")
+
+        utils.clear_video_list_cache()
+
+        self.assertIsNone(cache.get("video_list:a"))
+        self.assertIsNone(cache.get("video_list:b"))
+        self.assertEqual(cache.get("other_key"), "keep")

@@ -4,8 +4,16 @@ from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
 from .api.tasks import convert_video
-from .api.utils import delete_hls_files
+from .api.utils import clear_video_list_cache, delete_hls_files
 from .models import Video
+
+
+@receiver(post_save, sender=Video)
+@receiver(post_delete, sender=Video)
+def invalidate_video_list_cache(sender, instance, **kwargs):
+    """Clear the cached video list after any change to a video."""
+    # After commit, so no request can cache the old state again
+    transaction.on_commit(clear_video_list_cache)
 
 
 @receiver(pre_save, sender=Video)
