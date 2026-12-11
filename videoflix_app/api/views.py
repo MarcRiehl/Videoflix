@@ -7,6 +7,6 @@ from .serializers import VideoSerializer
 
 class VideoListView(ListAPIView):
 
-    queryset = Video.objects.all()
+    queryset = Video.objects.filter(is_converted=True) # nur fertig konvertierte Videos werden ausgegeben
     serializer_class = VideoSerializer
     permission_classes = [IsAuthenticated]
