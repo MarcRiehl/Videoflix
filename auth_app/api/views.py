@@ -45,7 +45,6 @@ class RegistrationView(APIView):
         serializer = RegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        # Check if a user with this email already exists before creating one
         email = serializer.validated_data["email"]
         if User.objects.filter(email__iexact=email).exists():
             return Response(

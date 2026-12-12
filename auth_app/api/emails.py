@@ -6,8 +6,6 @@ from django.utils.encoding import force_bytes
 from django.utils.html import escape
 from .utils import (account_activation_token, password_reset_token)
 
-# Button styles kept on one line and set on both the cell and the link,
-# because many mail clients drop multi-line or cell-only styles
 BUTTON_COLOR = "#1223d9"
 BUTTON_CELL_STYLE = (
     f"border-radius: 24px; background-color: {BUTTON_COLOR};"
@@ -20,7 +18,6 @@ BUTTON_LINK_STYLE = (
     "font-weight: bold; line-height: 20px; text-decoration: none;"
 )
 
-# Frontend pages that read uid and token from the query string
 ACTIVATION_PAGE = "pages/auth/activate.html"
 PASSWORD_CONFIRM_PAGE = "pages/auth/confirm_password.html"
 
@@ -63,7 +60,6 @@ def send_activation_email(user):
 
     subject = "Activate your Videoflix account"
 
-    # Plain text version
     text_content = f"""
 Hello {user.username},
 
@@ -81,7 +77,6 @@ Best regards,
 Your Videoflix team!
 """
 
-    # HTML version
     html_content = f"""
     <!DOCTYPE html>
     <html lang="en">

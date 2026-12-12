@@ -8,8 +8,6 @@ from django.core.cache import cache
 from django.http import Http404
 
 
-# Target heights of the HLS renditions, keyed by the resolution name used
-# in the URLs (/api/video/<id>/<resolution>/index.m3u8)
 RESOLUTIONS = {
     "480p": 480,
     "720p": 720,
@@ -19,7 +17,6 @@ RESOLUTIONS = {
 HLS_ROOT = "hls"
 MANIFEST_NAME = "index.m3u8"
 SEGMENT_DURATION = 10
-# Segment names as written by ffmpeg (-hls_segment_filename %03d.ts)
 SEGMENT_PATTERN = re.compile(r"^\d+\.ts$")
 THUMBNAIL_DIR = "thumbnails"
 THUMBNAIL_SECOND = 1
@@ -173,7 +170,6 @@ def create_thumbnail(source_path, video_id):
     output_path = os.path.join(settings.MEDIA_ROOT, relative_path)
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
-    # Videos shorter than THUMBNAIL_SECOND fall back to the first frame
     for second in (THUMBNAIL_SECOND, 0):
         run_ffmpeg([
             "-ss", str(second),

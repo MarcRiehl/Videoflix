@@ -24,7 +24,6 @@ from videoflix_app.models import Video
 User = get_user_model()
 TEMP_MEDIA_ROOT = tempfile.mkdtemp()
 
-# Separate key prefix, so tests never touch the real cached data
 TEST_CACHES = {
     "default": {
         **settings.CACHES["default"],
@@ -52,7 +51,6 @@ class MediaTestCase(TestCase):
 
     def _pre_setup(self):
         super()._pre_setup()
-        # Only deletes keys with the test prefix
         cache.delete_pattern("*")
 
     @classmethod
@@ -593,7 +591,6 @@ class VideoListCacheTests(MediaTestCase):
         create_video(title="First", is_converted=True)
         self.get_titles()
 
-        # Without commit the invalidation does not run, the cache answers
         Video.objects.create(
             title="Second", description="x", is_converted=True
         )

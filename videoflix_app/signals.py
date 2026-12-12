@@ -23,7 +23,6 @@ def invalidate_video_list_cache(sender, instance, **kwargs):
     Returns:
         None
     """
-    # After commit, so no request can cache the old state again
     transaction.on_commit(clear_video_list_cache)
 
 
@@ -79,7 +78,6 @@ def enqueue_video_conversion(sender, instance, created, **kwargs):
         if previous_file:
             instance.video_file.storage.delete(previous_file)
 
-    # Enqueue after commit so the worker can read the saved video
     video_id = instance.pk
     transaction.on_commit(
         lambda: django_rq.enqueue(convert_video, video_id)

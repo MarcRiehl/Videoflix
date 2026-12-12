@@ -35,7 +35,6 @@ class RegistrationSerializer(serializers.ModelSerializer):
             "confirmed_password"
         ]
         read_only_fields = ["id"]
-        # Existing users are checked in RegistrationView
         extra_kwargs = {"email": {"validators": []}}
 
     def validate(self, attrs):
