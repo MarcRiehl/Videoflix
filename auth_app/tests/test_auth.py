@@ -155,26 +155,26 @@ class PasswordConfirmSerializerTests(TestCase):
 
     def test_valid_data(self):
         serializer = PasswordConfirmSerializer(data={
-            "password": NEW_PASSWORD,
-            "confirmed_password": NEW_PASSWORD,
+            "new_password": NEW_PASSWORD,
+            "confirm_password": NEW_PASSWORD,
         })
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_passwords_do_not_match(self):
         serializer = PasswordConfirmSerializer(data={
-            "password": NEW_PASSWORD,
-            "confirmed_password": "Other!Passw0rd",
+            "new_password": NEW_PASSWORD,
+            "confirm_password": "Other!Passw0rd",
         })
         self.assertFalse(serializer.is_valid())
-        self.assertIn("confirmed_password", serializer.errors)
+        self.assertIn("confirm_password", serializer.errors)
 
     def test_weak_password_rejected(self):
         serializer = PasswordConfirmSerializer(data={
-            "password": "abc",
-            "confirmed_password": "abc",
+            "new_password": "abc",
+            "confirm_password": "abc",
         })
         self.assertFalse(serializer.is_valid())
-        self.assertIn("password", serializer.errors)
+        self.assertIn("new_password", serializer.errors)
 
 
 class RegistrationViewTests(TestCase):
@@ -668,8 +668,8 @@ class PasswordConfirmViewTests(TestCase):
             "password_confirm", args=[encode_uid(self.user), self.token]
         )
         self.payload = {
-            "password": NEW_PASSWORD,
-            "confirmed_password": NEW_PASSWORD,
+            "new_password": NEW_PASSWORD,
+            "confirm_password": NEW_PASSWORD,
         }
 
     def test_confirm_success(self):
@@ -697,8 +697,8 @@ class PasswordConfirmViewTests(TestCase):
         response = self.client.post(
             self.url,
             {
-                "password": "An0ther!Passw0rd",
-                "confirmed_password": "An0ther!Passw0rd",
+                "new_password": "An0ther!Passw0rd",
+                "confirm_password": "An0ther!Passw0rd",
             },
             format="json",
         )
@@ -708,7 +708,7 @@ class PasswordConfirmViewTests(TestCase):
         self.assertTrue(self.user.check_password(NEW_PASSWORD))
 
     def test_confirm_password_mismatch(self):
-        self.payload["confirmed_password"] = "Other!Passw0rd"
+        self.payload["confirm_password"] = "Other!Passw0rd"
 
         response = self.client.post(self.url, self.payload, format="json")
 

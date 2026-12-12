@@ -296,7 +296,7 @@ class PasswordConfirmView(APIView):
         serializer = PasswordConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        user.set_password(serializer.validated_data["password"])
+        user.set_password(serializer.validated_data["new_password"])
         user.save(update_fields=["password"])
 
         return Response(
