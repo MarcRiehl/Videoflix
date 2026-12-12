@@ -10,7 +10,22 @@ from .utils import (
 
 
 def convert_video(video_id):
-    """RQ job: create HLS renditions and a thumbnail for a video."""
+    """Create the HLS renditions and the thumbnail of a video (RQ job).
+
+    Existing HLS files are replaced, an existing thumbnail is kept. The
+    video is then marked as converted and the cached video lists are
+    cleared. Nothing happens if the video does not exist or has no file.
+
+    Args:
+        video_id (int): Primary key of the video.
+
+    Returns:
+        None
+
+    Raises:
+        subprocess.CalledProcessError: If ffmpeg exits with an error. The
+            video is not marked as converted in this case.
+    """
     video = Video.objects.filter(pk=video_id).first()
     if video is None or not video.video_file:
         return

@@ -20,13 +20,25 @@ class VideoListView(ListAPIView):
 
     queryset = Video.objects.filter(is_converted=True).order_by(
         "-created_at", "-id"
-    )  # nur fertig konvertierte Videos werden ausgegeben
+    )
     serializer_class = VideoSerializer
     permission_classes = [IsAuthenticated]
 
     def list(self, request, *args, **kwargs):
-        # Authentication is already checked here, so the cache is only
-        # read for logged in users (unlike @cache_page)
+        """Return all converted videos, newest first.
+
+        The serialized list is cached per host, because the thumbnail URLs
+        are absolute. The database is only queried if no cached list exists.
+
+        Args:
+            request (Request): The authenticated GET request. Its host
+                determines the cache key.
+            *args: Additional positional arguments (unused).
+            **kwargs: Additional keyword arguments (unused).
+
+        Returns:
+            Response: The list of serialized videos.
+        """
         cache_key = get_video_list_cache_key(request)
         data = cache.get(cache_key)
 
@@ -45,6 +57,20 @@ class HlsFileView(APIView):
     content_type = None
 
     def get_hls_response(self, movie_id, resolution, filename):
+        """Stream one HLS file of a converted video.
+
+        Args:
+            movie_id (int): Primary key of the video.
+            resolution (str): Name of the HLS resolution, e.g. "720p".
+            filename (str): Name of the manifest or segment file.
+
+        Returns:
+            FileResponse: The file, sent with the content type of the view.
+
+        Raises:
+            Http404: If the video or the file does not exist, or if the
+                video is not converted yet.
+        """
         if not Video.objects.filter(pk=movie_id, is_converted=True).exists():
             raise Http404("Video not found.")
 
@@ -58,6 +84,20 @@ class VideoManifestView(HlsFileView):
     content_type = "application/vnd.apple.mpegurl"
 
     def get(self, request, movie_id, resolution):
+        """Return the HLS manifest of a video in the given resolution.
+
+        Args:
+            request (Request): The authenticated GET request.
+            movie_id (int): Primary key of the video.
+            resolution (str): Name of the HLS resolution, e.g. "720p".
+
+        Returns:
+            FileResponse: The HLS manifest file.
+
+        Raises:
+            Http404: If the video or the manifest does not exist, or if the
+                video is not converted yet.
+        """
         return self.get_hls_response(movie_id, resolution, MANIFEST_NAME)
 
 
@@ -67,6 +107,21 @@ class VideoSegmentView(HlsFileView):
     content_type = "video/MP2T"
 
     def get(self, request, movie_id, resolution, segment):
+        """Return one HLS segment of a video in the given resolution.
+
+        Args:
+            request (Request): The authenticated GET request.
+            movie_id (int): Primary key of the video.
+            resolution (str): Name of the HLS resolution, e.g. "720p".
+            segment (str): File name of the HLS segment.
+
+        Returns:
+            FileResponse: The HLS segment file.
+
+        Raises:
+            Http404: If the segment name is invalid, if the video or the
+                segment does not exist, or if the video is not converted yet.
+        """
         if not SEGMENT_PATTERN.match(segment):
             raise Http404("Segment not found.")
         return self.get_hls_response(movie_id, resolution, segment)

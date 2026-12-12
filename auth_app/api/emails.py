@@ -26,12 +26,33 @@ PASSWORD_CONFIRM_PAGE = "pages/auth/confirm_password.html"
 
 
 def build_frontend_url(page, uid, token):
-    """Build a frontend link like <page>?uid=<uid>&token=<token>."""
+    """Build a frontend link like <page>?uid=<uid>&token=<token>.
+
+    Args:
+        page (str): Path of the frontend page, relative to FRONTEND_URL.
+        uid (str): Base64 encoded primary key of the user.
+        token (str): The activation or password reset token.
+
+    Returns:
+        str: The absolute URL of the frontend page.
+    """
     query = urlencode({"uid": uid, "token": token})
     return f"{settings.FRONTEND_URL}/{page}?{query}"
 
 def send_activation_email(user):
-    """Send HTML account activation email."""
+    """Send the account activation email as plain text and HTML.
+
+    Args:
+        user (User): The user who receives the activation link.
+
+    Returns:
+        tuple[str, str]: The Base64 encoded primary key of the user and
+            the activation token.
+
+    Raises:
+        smtplib.SMTPException: If the mail server rejects the email.
+        OSError: If the connection to the mail server fails.
+    """
 
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = account_activation_token.make_token(user)
@@ -194,7 +215,18 @@ Your Videoflix team!
 
 
 def send_password_reset_email(user):
-    """Send password reset email."""
+    """Send the password reset email as plain text and HTML.
+
+    Args:
+        user (User): The user who receives the password reset link.
+
+    Returns:
+        None
+
+    Raises:
+        smtplib.SMTPException: If the mail server rejects the email.
+        OSError: If the connection to the mail server fails.
+    """
 
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = password_reset_token.make_token(user)

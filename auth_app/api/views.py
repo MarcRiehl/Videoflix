@@ -22,9 +22,26 @@ User = get_user_model()
 
 
 class RegistrationView(APIView):
+    """POST /api/register/"""
+
     permission_classes = [AllowAny]
 
     def post(self, request):
+        """Register a new user and send the activation email.
+
+        Creating the user and sending the email share one transaction, so
+        the user is not saved if sending fails.
+
+        Args:
+            request (Request): The request with the registration data.
+
+        Returns:
+            Response: 201 with the user data and the activation token, or
+                400 if the email is already registered.
+
+        Raises:
+            ValidationError: If the submitted data is invalid.
+        """
         serializer = RegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -53,9 +70,22 @@ class RegistrationView(APIView):
         )
 
 class ActivationView(APIView):
+    """GET /api/activate/<uidb64>/<token>/"""
+
     permission_classes = [AllowAny]
 
     def get(self, request, uidb64, token):
+        """Activate the account that belongs to the link in the email.
+
+        Args:
+            request (Request): The GET request.
+            uidb64 (str): Base64 encoded primary key of the user.
+            token (str): The activation token from the email.
+
+        Returns:
+            Response: 200 if the account was activated, or 400 if the link
+                or token is invalid or the account is already active.
+        """
         try:
             uid = urlsafe_base64_decode(uidb64).decode()
             user = User.objects.get(pk=uid)
@@ -88,9 +118,22 @@ class ActivationView(APIView):
 
 
 class LoginView(TokenObtainPairView):
+    """POST /api/login/"""
+
     serializer_class = EmailTokenObtainPairSerializer
 
     def post(self, request, *args, **kwargs):
+        """Log in a user and set the JWTs as HTTP-only cookies.
+
+        Args:
+            request (Request): The request with the email and password.
+            *args: Additional positional arguments (unused).
+            **kwargs: Additional keyword arguments (unused).
+
+        Returns:
+            Response: 200 with the user data and the access and refresh
+                token cookies, or 401 if the login fails.
+        """
         serializer = self.get_serializer(data=request.data)
 
         try:
@@ -139,14 +182,39 @@ class LoginView(TokenObtainPairView):
         return response
 
     def get_user_from_token(self, access):
+        """Return the user an access token was issued for.
+
+        Args:
+            access (str): The encoded access token.
+
+        Returns:
+            User: The user stored in the token.
+
+        Raises:
+            TokenError: If the token is invalid or expired.
+            User.DoesNotExist: If the user does not exist.
+        """
         token = AccessToken(str(access))
         return User.objects.get(id=token["user_id"])
 
 class LogoutView(APIView):
+    """POST /api/logout/"""
+
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def post(self, request):
+        """Log out a user by blacklisting the refresh token.
+
+        Both token cookies are deleted if the logout succeeds.
+
+        Args:
+            request (Request): The request with the refresh token cookie.
+
+        Returns:
+            Response: 200 if the logout succeeds, or 400 if the refresh
+                token is missing, invalid or expired.
+        """
         refresh_token = request.COOKIES.get("refresh_token")
 
         if not refresh_token:
@@ -190,10 +258,25 @@ class LogoutView(APIView):
         return response
 
 class CookieTokenRefreshView(APIView):
+    """POST /api/token/refresh/"""
+
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def post(self, request):
+        """Issue a new access token using the refresh token cookie.
+
+        The refresh token cookie is also replaced if the serializer
+        returns a new refresh token.
+
+        Args:
+            request (Request): The request with the refresh token cookie.
+
+        Returns:
+            Response: 200 with the new access token, also set as a cookie,
+                400 if the refresh token is missing, or 401 if it is
+                invalid.
+        """
         refresh_token = request.COOKIES.get("refresh_token")
 
         if not refresh_token:
@@ -248,10 +331,26 @@ class CookieTokenRefreshView(APIView):
         return response
 
 class PasswordResetView(APIView):
+    """POST /api/password_reset/"""
+
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def post(self, request):
+        """Send a password reset email to an active user.
+
+        The response is the same whether or not the user exists, so it
+        does not reveal which emails are registered.
+
+        Args:
+            request (Request): The request with the email address.
+
+        Returns:
+            Response: 200 with a confirmation message.
+
+        Raises:
+            ValidationError: If the submitted data is invalid.
+        """
         serializer = PasswordResetSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -273,10 +372,26 @@ class PasswordResetView(APIView):
         )
 
 class PasswordConfirmView(APIView):
+    """POST /api/password_confirm/<uidb64>/<token>/"""
+
     permission_classes = [AllowAny]
     authentication_classes = []
 
     def post(self, request, uidb64, token):
+        """Set a new password using the link in the reset email.
+
+        Args:
+            request (Request): The request with the new password.
+            uidb64 (str): Base64 encoded primary key of the user.
+            token (str): The password reset token from the email.
+
+        Returns:
+            Response: 200 if the password was changed, or 400 if the link
+                or token is invalid.
+
+        Raises:
+            ValidationError: If the submitted passwords are invalid.
+        """
         try:
             uid = urlsafe_base64_decode(uidb64).decode()
             user = User.objects.get(pk=uid, is_active=True)

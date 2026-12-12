@@ -4,6 +4,11 @@ from .models import Video
 
 @admin.register(Video)
 class VideoAdmin(admin.ModelAdmin):
+    """Admin configuration for uploading and managing videos.
+
+    The creation date and the conversion status are read-only.
+    """
+
     list_display = ("id", "title", "category", "is_converted", "created_at")
     list_filter = ("category", "is_converted")
     search_fields = ("title", "description")
