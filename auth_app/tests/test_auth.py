@@ -44,8 +44,10 @@ def encode_uid(user):
 
 
 class RegistrationSerializerTests(TestCase):
+    """Tests for the registration serializer."""
 
     def test_valid_data(self):
+        """Valid data is accepted."""
         serializer = RegistrationSerializer(data={
             "email": "new@example.com",
             "password": VALID_PASSWORD,
@@ -54,6 +56,7 @@ class RegistrationSerializerTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_passwords_do_not_match(self):
+        """Passwords that do not match are rejected."""
         serializer = RegistrationSerializer(data={
             "email": "new@example.com",
             "password": VALID_PASSWORD,
@@ -63,6 +66,7 @@ class RegistrationSerializerTests(TestCase):
         self.assertIn("confirmed_password", serializer.errors)
 
     def test_weak_password_rejected(self):
+        """A weak password is rejected."""
         serializer = RegistrationSerializer(data={
             "email": "new@example.com",
             "password": "123",
@@ -72,6 +76,7 @@ class RegistrationSerializerTests(TestCase):
         self.assertIn("password", serializer.errors)
 
     def test_create_user_inactive_with_lowercase_email(self):
+        """The user is created inactive with a lowercase email."""
         serializer = RegistrationSerializer(data={
             "email": "New.User@Example.com",
             "password": VALID_PASSWORD,
@@ -94,11 +99,13 @@ class RegistrationSerializerTests(TestCase):
         return serializer.save()
 
     def test_username_from_email_local_part(self):
+        """The username is the lowercase local part of the email."""
         user = self.create_via_serializer("Max.Mustermann@example.com")
 
         self.assertEqual(user.username, "max.mustermann")
 
     def test_username_gets_counter_when_taken(self):
+        """A number is appended if the username is taken."""
         first = self.create_via_serializer("max@example.com")
         second = self.create_via_serializer("max@other.com")
         third = self.create_via_serializer("max@third.com")
@@ -108,6 +115,7 @@ class RegistrationSerializerTests(TestCase):
         self.assertEqual(third.username, "max2")
 
     def test_username_counter_case_insensitive(self):
+        """Taken usernames are detected regardless of case."""
         create_user(email="existing@example.com", username="Max")
 
         user = self.create_via_serializer("max@example.com")
@@ -115,11 +123,13 @@ class RegistrationSerializerTests(TestCase):
         self.assertEqual(user.username, "max1")
 
     def test_username_strips_invalid_characters(self):
+        """Invalid characters are removed from the username."""
         user = self.create_via_serializer("max!#mustermann@example.com")
 
         self.assertEqual(user.username, "maxmustermann")
 
     def test_username_respects_max_length(self):
+        """The username with its number fits the maximum length."""
         max_length = User._meta.get_field("username").max_length
         local_part = "a" * (max_length + 20)
         create_user(email="long@example.com", username="a" * max_length)
@@ -132,6 +142,7 @@ class RegistrationSerializerTests(TestCase):
         self.assertEqual(username, "a" * (max_length - 1) + "1")
 
     def test_username_fallback_when_local_part_empty(self):
+        """The username is "user" if no valid characters remain."""
         username = RegistrationSerializer().generate_username(
             "!!!@example.com"
         )
@@ -139,6 +150,7 @@ class RegistrationSerializerTests(TestCase):
         self.assertEqual(username, "user")
 
     def test_password_not_in_output(self):
+        """The serializer output contains no passwords."""
         serializer = RegistrationSerializer(data={
             "email": "new@example.com",
             "password": VALID_PASSWORD,
@@ -152,8 +164,10 @@ class RegistrationSerializerTests(TestCase):
 
 
 class PasswordConfirmSerializerTests(TestCase):
+    """Tests for the password confirm serializer."""
 
     def test_valid_data(self):
+        """Valid data is accepted."""
         serializer = PasswordConfirmSerializer(data={
             "new_password": NEW_PASSWORD,
             "confirm_password": NEW_PASSWORD,
@@ -161,6 +175,7 @@ class PasswordConfirmSerializerTests(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_passwords_do_not_match(self):
+        """Passwords that do not match are rejected."""
         serializer = PasswordConfirmSerializer(data={
             "new_password": NEW_PASSWORD,
             "confirm_password": "Other!Passw0rd",
@@ -169,6 +184,7 @@ class PasswordConfirmSerializerTests(TestCase):
         self.assertIn("confirm_password", serializer.errors)
 
     def test_weak_password_rejected(self):
+        """A weak password is rejected."""
         serializer = PasswordConfirmSerializer(data={
             "new_password": "abc",
             "confirm_password": "abc",
@@ -178,6 +194,7 @@ class PasswordConfirmSerializerTests(TestCase):
 
 
 class RegistrationViewTests(TestCase):
+    """Tests for the registration endpoint."""
 
     def setUp(self):
         self.client = APIClient()
@@ -189,6 +206,7 @@ class RegistrationViewTests(TestCase):
         }
 
     def test_register_success(self):
+        """Registration creates an inactive user and returns a token."""
         response = self.client.post(self.url, self.payload, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -204,6 +222,7 @@ class RegistrationViewTests(TestCase):
         )
 
     def test_register_sends_activation_email(self):
+        """Registration sends one activation email to the user."""
         self.client.post(self.url, self.payload, format="json")
 
         self.assertEqual(len(mail.outbox), 1)
@@ -211,6 +230,7 @@ class RegistrationViewTests(TestCase):
         self.assertIn("/pages/auth/activate.html?uid=", mail.outbox[0].body)
 
     def test_activation_link_matches_frontend(self):
+        """The email links to the frontend page with uid and token."""
         response = self.client.post(self.url, self.payload, format="json")
 
         user = User.objects.get(email="new@example.com")
@@ -226,6 +246,7 @@ class RegistrationViewTests(TestCase):
         )
 
     def test_activation_email_greets_username(self):
+        """The activation email greets the user by username."""
         self.client.post(self.url, self.payload, format="json")
 
         email = mail.outbox[0]
@@ -234,6 +255,7 @@ class RegistrationViewTests(TestCase):
         self.assertIn("<p>Hello new,</p>", html_content)
 
     def test_register_duplicate_email(self):
+        """A registered email returns 400 and sends no email."""
         create_user(email="new@example.com")
 
         response = self.client.post(self.url, self.payload, format="json")
@@ -247,6 +269,7 @@ class RegistrationViewTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_register_duplicate_email_case_insensitive(self):
+        """A registered email is detected regardless of case."""
         create_user(email="new@example.com")
         self.payload["email"] = "NEW@Example.com"
 
@@ -257,6 +280,7 @@ class RegistrationViewTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_register_duplicate_inactive_user(self):
+        """The email of an inactive user cannot be registered again."""
         create_user(email="new@example.com", is_active=False)
 
         response = self.client.post(self.url, self.payload, format="json")
@@ -265,12 +289,14 @@ class RegistrationViewTests(TestCase):
         self.assertEqual(User.objects.count(), 1)
 
     def test_serializer_does_not_check_existing_user(self):
+        """The serializer itself accepts an already registered email."""
         create_user(email="new@example.com")
         serializer = RegistrationSerializer(data=self.payload)
 
         self.assertTrue(serializer.is_valid(), serializer.errors)
 
     def test_register_password_mismatch(self):
+        """Passwords that do not match return 400 and create no user."""
         self.payload["confirmed_password"] = "Other!Passw0rd"
 
         response = self.client.post(self.url, self.payload, format="json")
@@ -279,6 +305,7 @@ class RegistrationViewTests(TestCase):
         self.assertFalse(User.objects.exists())
 
     def test_register_missing_fields(self):
+        """Missing fields return 400 with an error for each field."""
         response = self.client.post(self.url, {}, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -287,6 +314,7 @@ class RegistrationViewTests(TestCase):
         self.assertIn("confirmed_password", response.data)
 
     def test_register_invalid_email(self):
+        """An invalid email address returns 400."""
         self.payload["email"] = "not-an-email"
 
         response = self.client.post(self.url, self.payload, format="json")
@@ -295,6 +323,7 @@ class RegistrationViewTests(TestCase):
 
     @patch("auth_app.api.views.send_activation_email")
     def test_register_rolls_back_when_email_fails(self, mock_send):
+        """No user is saved if sending the email fails."""
         mock_send.side_effect = Exception("SMTP error")
 
         with self.assertRaises(Exception):
@@ -304,6 +333,7 @@ class RegistrationViewTests(TestCase):
 
 
 class ActivationViewTests(TestCase):
+    """Tests for the account activation endpoint."""
 
     def setUp(self):
         self.client = APIClient()
@@ -313,6 +343,7 @@ class ActivationViewTests(TestCase):
         return reverse("activate", args=[uidb64, token])
 
     def test_activate_success(self):
+        """A valid link activates the account."""
         token = account_activation_token.make_token(self.user)
 
         response = self.client.get(
@@ -324,6 +355,7 @@ class ActivationViewTests(TestCase):
         self.assertTrue(self.user.is_active)
 
     def test_activate_invalid_token(self):
+        """An invalid token returns 400 and activates nothing."""
         response = self.client.get(
             self.get_url(encode_uid(self.user), "invalid-token")
         )
@@ -333,6 +365,7 @@ class ActivationViewTests(TestCase):
         self.assertFalse(self.user.is_active)
 
     def test_activate_invalid_uid(self):
+        """An invalid uid returns 400."""
         token = account_activation_token.make_token(self.user)
 
         response = self.client.get(self.get_url("invalid", token))
@@ -340,6 +373,7 @@ class ActivationViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_activate_unknown_user(self):
+        """The uid of an unknown user returns 400."""
         token = account_activation_token.make_token(self.user)
         uidb64 = urlsafe_base64_encode(force_bytes(999999))
 
@@ -348,6 +382,7 @@ class ActivationViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_activate_link_only_works_once(self):
+        """An activation link cannot be used twice."""
         token = account_activation_token.make_token(self.user)
         url = self.get_url(encode_uid(self.user), token)
 
@@ -358,6 +393,7 @@ class ActivationViewTests(TestCase):
         self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_activate_already_active_user(self):
+        """Activating an active account returns 400."""
         active_user = create_user(
             email="active@example.com", username="active"
         )
@@ -374,6 +410,7 @@ class ActivationViewTests(TestCase):
 
 
 class LoginViewTests(TestCase):
+    """Tests for the login endpoint."""
 
     def setUp(self):
         self.client = APIClient()
@@ -381,6 +418,7 @@ class LoginViewTests(TestCase):
         self.user = create_user()
 
     def test_login_success(self):
+        """A valid login returns the user data."""
         response = self.client.post(
             self.url,
             {"email": "user@example.com", "password": VALID_PASSWORD},
@@ -396,6 +434,7 @@ class LoginViewTests(TestCase):
         )
 
     def test_login_sets_httponly_cookies(self):
+        """The login sets both tokens as HTTP-only cookies."""
         response = self.client.post(
             self.url,
             {"email": "user@example.com", "password": VALID_PASSWORD},
@@ -411,6 +450,7 @@ class LoginViewTests(TestCase):
         self.assertEqual(int(access["user_id"]), self.user.id)
 
     def test_login_tokens_not_in_body(self):
+        """The tokens are not part of the response body."""
         response = self.client.post(
             self.url,
             {"email": "user@example.com", "password": VALID_PASSWORD},
@@ -421,6 +461,7 @@ class LoginViewTests(TestCase):
         self.assertNotIn("refresh", response.data)
 
     def test_login_wrong_password(self):
+        """A wrong password returns 401 and sets no access token."""
         response = self.client.post(
             self.url,
             {"email": "user@example.com", "password": "Wrong!Passw0rd"},
@@ -431,6 +472,7 @@ class LoginViewTests(TestCase):
         self.assertNotIn("access_token", response.cookies)
 
     def test_login_unknown_email(self):
+        """An unknown email returns 401."""
         response = self.client.post(
             self.url,
             {"email": "nobody@example.com", "password": VALID_PASSWORD},
@@ -440,6 +482,7 @@ class LoginViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_login_inactive_user(self):
+        """An inactive user cannot log in."""
         create_user(
             email="inactive@example.com",
             username="inactive",
@@ -455,12 +498,14 @@ class LoginViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_login_missing_fields(self):
+        """Missing login data returns 401."""
         response = self.client.post(self.url, {}, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
 class LogoutViewTests(TestCase):
+    """Tests for the logout endpoint."""
 
     def setUp(self):
         self.client = APIClient()
@@ -469,6 +514,7 @@ class LogoutViewTests(TestCase):
         self.refresh = RefreshToken.for_user(self.user)
 
     def test_logout_success(self):
+        """Logout with a valid refresh token returns 200."""
         self.client.cookies["refresh_token"] = str(self.refresh)
 
         response = self.client.post(self.url)
@@ -476,6 +522,7 @@ class LogoutViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_logout_deletes_cookies(self):
+        """Logout deletes both token cookies."""
         self.client.cookies["access_token"] = str(self.refresh.access_token)
         self.client.cookies["refresh_token"] = str(self.refresh)
 
@@ -486,6 +533,7 @@ class LogoutViewTests(TestCase):
             self.assertEqual(response.cookies[name]["max-age"], 0)
 
     def test_logout_blacklists_refresh_token(self):
+        """The refresh token cannot be used after the logout."""
         self.client.cookies["refresh_token"] = str(self.refresh)
         self.client.post(self.url)
 
@@ -495,11 +543,13 @@ class LogoutViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_logout_without_cookie(self):
+        """Logout without a refresh token cookie returns 400."""
         response = self.client.post(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_logout_invalid_token(self):
+        """Logout with an invalid refresh token returns 400."""
         self.client.cookies["refresh_token"] = "invalid-token"
 
         response = self.client.post(self.url)
@@ -507,6 +557,7 @@ class LogoutViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_logout_twice_with_same_token(self):
+        """A second logout with the same token returns 400."""
         self.client.cookies["refresh_token"] = str(self.refresh)
         self.client.post(self.url)
 
@@ -517,6 +568,7 @@ class LogoutViewTests(TestCase):
 
 
 class CookieTokenRefreshViewTests(TestCase):
+    """Tests for the token refresh endpoint."""
 
     def setUp(self):
         self.client = APIClient()
@@ -525,6 +577,7 @@ class CookieTokenRefreshViewTests(TestCase):
         self.refresh = RefreshToken.for_user(self.user)
 
     def test_refresh_success(self):
+        """A valid refresh token returns and sets a new access token."""
         self.client.cookies["refresh_token"] = str(self.refresh)
 
         response = self.client.post(self.url)
@@ -538,6 +591,7 @@ class CookieTokenRefreshViewTests(TestCase):
         self.assertTrue(response.cookies["access_token"]["httponly"])
 
     def test_refresh_rotates_refresh_token(self):
+        """A refresh also sets a new refresh token."""
         self.client.cookies["refresh_token"] = str(self.refresh)
 
         response = self.client.post(self.url)
@@ -548,6 +602,7 @@ class CookieTokenRefreshViewTests(TestCase):
         )
 
     def test_old_refresh_token_invalid_after_rotation(self):
+        """The old refresh token returns 401 after the rotation."""
         self.client.cookies["refresh_token"] = str(self.refresh)
         self.client.post(self.url)
 
@@ -557,11 +612,13 @@ class CookieTokenRefreshViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_refresh_without_cookie(self):
+        """A refresh without a cookie returns 400."""
         response = self.client.post(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_refresh_invalid_token(self):
+        """An invalid refresh token returns 401."""
         self.client.cookies["refresh_token"] = "invalid-token"
 
         response = self.client.post(self.url)
@@ -569,6 +626,7 @@ class CookieTokenRefreshViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_refresh_with_access_token_fails(self):
+        """An access token cannot be used as a refresh token."""
         self.client.cookies["refresh_token"] = str(self.refresh.access_token)
 
         response = self.client.post(self.url)
@@ -577,6 +635,7 @@ class CookieTokenRefreshViewTests(TestCase):
 
 
 class PasswordResetViewTests(TestCase):
+    """Tests for the password reset endpoint."""
 
     def setUp(self):
         self.client = APIClient()
@@ -584,6 +643,7 @@ class PasswordResetViewTests(TestCase):
         self.user = create_user()
 
     def test_reset_sends_email(self):
+        """A reset request sends one email with the reset link."""
         response = self.client.post(
             self.url, {"email": "user@example.com"}, format="json"
         )
@@ -596,6 +656,7 @@ class PasswordResetViewTests(TestCase):
         )
 
     def test_reset_link_matches_frontend_and_is_valid(self):
+        """The email links to the frontend page with a valid token."""
         self.client.post(
             self.url, {"email": "user@example.com"}, format="json"
         )
@@ -616,6 +677,7 @@ class PasswordResetViewTests(TestCase):
         )
 
     def test_reset_email_case_insensitive(self):
+        """The user is found regardless of the case of the email."""
         response = self.client.post(
             self.url, {"email": "USER@Example.com"}, format="json"
         )
@@ -624,6 +686,7 @@ class PasswordResetViewTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
 
     def test_reset_unknown_email_same_response(self):
+        """An unknown email returns 200 but sends no email."""
         response = self.client.post(
             self.url, {"email": "nobody@example.com"}, format="json"
         )
@@ -632,6 +695,7 @@ class PasswordResetViewTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_reset_inactive_user_no_email(self):
+        """An inactive user gets no reset email."""
         create_user(
             email="inactive@example.com",
             username="inactive",
@@ -646,6 +710,7 @@ class PasswordResetViewTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_reset_invalid_email(self):
+        """An invalid email address returns 400."""
         response = self.client.post(
             self.url, {"email": "not-an-email"}, format="json"
         )
@@ -653,12 +718,14 @@ class PasswordResetViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_reset_missing_email(self):
+        """A missing email address returns 400."""
         response = self.client.post(self.url, {}, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 
 class PasswordConfirmViewTests(TestCase):
+    """Tests for the password confirm endpoint."""
 
     def setUp(self):
         self.client = APIClient()
@@ -673,6 +740,7 @@ class PasswordConfirmViewTests(TestCase):
         }
 
     def test_confirm_success(self):
+        """A valid link changes the password."""
         response = self.client.post(self.url, self.payload, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -681,6 +749,7 @@ class PasswordConfirmViewTests(TestCase):
         self.assertFalse(self.user.check_password(VALID_PASSWORD))
 
     def test_login_with_new_password(self):
+        """The user can log in with the new password."""
         self.client.post(self.url, self.payload, format="json")
 
         response = self.client.post(
@@ -692,6 +761,7 @@ class PasswordConfirmViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_confirm_token_only_works_once(self):
+        """A reset link cannot be used twice."""
         self.client.post(self.url, self.payload, format="json")
 
         response = self.client.post(
@@ -708,6 +778,7 @@ class PasswordConfirmViewTests(TestCase):
         self.assertTrue(self.user.check_password(NEW_PASSWORD))
 
     def test_confirm_password_mismatch(self):
+        """Passwords that do not match keep the old password."""
         self.payload["confirm_password"] = "Other!Passw0rd"
 
         response = self.client.post(self.url, self.payload, format="json")
@@ -717,6 +788,7 @@ class PasswordConfirmViewTests(TestCase):
         self.assertTrue(self.user.check_password(VALID_PASSWORD))
 
     def test_confirm_invalid_token(self):
+        """An invalid reset token returns 400."""
         url = reverse(
             "password_confirm", args=[encode_uid(self.user), "invalid-token"]
         )
@@ -726,6 +798,7 @@ class PasswordConfirmViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_confirm_invalid_uid(self):
+        """An invalid uid returns 400."""
         url = reverse("password_confirm", args=["invalid", self.token])
 
         response = self.client.post(url, self.payload, format="json")
@@ -733,6 +806,7 @@ class PasswordConfirmViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_confirm_inactive_user(self):
+        """An inactive user cannot reset the password."""
         inactive = create_user(
             email="inactive@example.com",
             username="inactive",
@@ -746,6 +820,7 @@ class PasswordConfirmViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_activation_token_not_valid_for_reset(self):
+        """An activation token cannot be used to reset a password."""
         token = account_activation_token.make_token(self.user)
         url = reverse("password_confirm", args=[encode_uid(self.user), token])
 
@@ -755,6 +830,7 @@ class PasswordConfirmViewTests(TestCase):
 
 
 class CookieJWTAuthenticationTests(TestCase):
+    """Tests for the JWT authentication via cookie."""
 
     def setUp(self):
         self.factory = APIRequestFactory()
@@ -762,6 +838,7 @@ class CookieJWTAuthenticationTests(TestCase):
         self.user = create_user()
 
     def test_authenticate_with_valid_cookie(self):
+        """A valid cookie returns the user and the token."""
         request = self.factory.get("/")
         request.COOKIES["access_token"] = str(
             AccessToken.for_user(self.user)
@@ -773,11 +850,13 @@ class CookieJWTAuthenticationTests(TestCase):
         self.assertEqual(int(token["user_id"]), self.user.id)
 
     def test_authenticate_without_cookie(self):
+        """A missing cookie returns None."""
         request = self.factory.get("/")
 
         self.assertIsNone(self.auth.authenticate(request))
 
     def test_authenticate_with_invalid_cookie(self):
+        """An invalid cookie raises InvalidToken."""
         request = self.factory.get("/")
         request.COOKIES["access_token"] = "invalid-token"
 

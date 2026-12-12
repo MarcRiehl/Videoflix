@@ -63,14 +63,17 @@ class MediaTestCase(TestCase):
 
 @patch("videoflix_app.signals.django_rq.enqueue")
 class VideoSignalTests(MediaTestCase):
+    """Tests for the signals that run when videos are saved or deleted."""
 
     def test_new_video_enqueues_conversion(self, mock_enqueue):
+        """A new video queues exactly one conversion job."""
         with self.captureOnCommitCallbacks(execute=True):
             video = create_video()
 
         mock_enqueue.assert_called_once_with(convert_video, video.pk)
 
     def test_enqueue_waits_for_commit(self, mock_enqueue):
+        """The job is only queued after the transaction is committed."""
         with self.captureOnCommitCallbacks(execute=False) as callbacks:
             video = create_video()
 
@@ -80,11 +83,13 @@ class VideoSignalTests(MediaTestCase):
         mock_enqueue.assert_called_once_with(convert_video, video.pk)
 
     def test_new_video_is_not_converted(self, mock_enqueue):
+        """A new video is not marked as converted."""
         video = create_video()
 
         self.assertFalse(video.is_converted)
 
     def test_save_without_file_change_does_not_enqueue(self, mock_enqueue):
+        """Saving without a new video file queues no job."""
         video = create_video()
         mock_enqueue.reset_mock()
 
@@ -95,6 +100,7 @@ class VideoSignalTests(MediaTestCase):
         mock_enqueue.assert_not_called()
 
     def test_replaced_file_enqueues_conversion_again(self, mock_enqueue):
+        """A replaced file resets the status and queues a new job."""
         video = create_video(is_converted=True)
         old_path = video.video_file.path
         mock_enqueue.reset_mock()
@@ -109,6 +115,7 @@ class VideoSignalTests(MediaTestCase):
         self.assertFalse(os.path.exists(old_path))
 
     def test_delete_removes_files(self, mock_enqueue):
+        """Deleting a video removes its upload, thumbnail and HLS files."""
         video = create_video(
             thumbnail_url=SimpleUploadedFile("thumb.jpg", b"image")
         )
@@ -128,8 +135,10 @@ class VideoSignalTests(MediaTestCase):
 @patch("videoflix_app.api.tasks.create_thumbnail")
 @patch("videoflix_app.api.tasks.convert_to_hls")
 class ConvertVideoTaskTests(MediaTestCase):
+    """Tests for the conversion task with mocked ffmpeg helpers."""
 
     def test_converts_all_resolutions(self, mock_hls, mock_thumb, _):
+        """The video is converted into every configured resolution."""
         mock_thumb.return_value = "thumbnails/video_1.jpg"
         video = create_video()
 
@@ -146,6 +155,7 @@ class ConvertVideoTaskTests(MediaTestCase):
         self.assertEqual(mock_hls.call_args_list, expected)
 
     def test_marks_video_as_converted(self, mock_hls, mock_thumb, _):
+        """The video is marked as converted after the task."""
         mock_thumb.return_value = None
         video = create_video()
 
@@ -155,6 +165,7 @@ class ConvertVideoTaskTests(MediaTestCase):
         self.assertTrue(video.is_converted)
 
     def test_creates_thumbnail_if_missing(self, mock_hls, mock_thumb, _):
+        """A thumbnail is created and saved if none was uploaded."""
         mock_thumb.return_value = "thumbnails/video_1.jpg"
         video = create_video()
 
@@ -165,6 +176,7 @@ class ConvertVideoTaskTests(MediaTestCase):
         self.assertEqual(video.thumbnail_url.name, "thumbnails/video_1.jpg")
 
     def test_keeps_uploaded_thumbnail(self, mock_hls, mock_thumb, _):
+        """An uploaded thumbnail is not replaced."""
         video = create_video(
             thumbnail_url=SimpleUploadedFile("own.jpg", b"image")
         )
@@ -177,6 +189,7 @@ class ConvertVideoTaskTests(MediaTestCase):
         self.assertEqual(video.thumbnail_url.name, thumbnail_name)
 
     def test_does_not_enqueue_again(self, mock_hls, mock_thumb, mock_enqueue):
+        """The task does not queue another conversion."""
         mock_thumb.return_value = "thumbnails/video_1.jpg"
         video = create_video()
         mock_enqueue.reset_mock()
@@ -187,6 +200,7 @@ class ConvertVideoTaskTests(MediaTestCase):
         mock_enqueue.assert_not_called()
 
     def test_unknown_video_is_ignored(self, mock_hls, mock_thumb, _):
+        """An unknown video ID does not start a conversion."""
         convert_video(999999)
 
         mock_hls.assert_not_called()
@@ -194,6 +208,7 @@ class ConvertVideoTaskTests(MediaTestCase):
 
     def test_failed_conversion_keeps_video_unconverted(
             self, mock_hls, mock_thumb, _):
+        """A failed conversion leaves the video unconverted."""
         mock_hls.side_effect = Exception("ffmpeg failed")
         video = create_video()
 
@@ -206,8 +221,10 @@ class ConvertVideoTaskTests(MediaTestCase):
 
 @patch("videoflix_app.api.utils.subprocess.run")
 class FfmpegUtilsTests(MediaTestCase):
+    """Tests for the HLS and thumbnail helpers with mocked ffmpeg."""
 
     def test_convert_to_hls_command(self, mock_run):
+        """The ffmpeg command has the expected HLS options."""
         output_dir = utils.get_hls_dir(1, "720p")
 
         utils.convert_to_hls("/tmp/source.mp4", output_dir, 720)
@@ -223,12 +240,14 @@ class FfmpegUtilsTests(MediaTestCase):
         self.assertTrue(mock_run.call_args.kwargs["check"])
 
     def test_hls_dir_layout(self, mock_run):
+        """HLS files are stored under hls/<video_id>/<resolution>."""
         self.assertEqual(
             utils.get_hls_dir(5, "1080p"),
             os.path.join(TEMP_MEDIA_ROOT, "hls", "5", "1080p"),
         )
 
     def test_create_thumbnail_returns_relative_path(self, mock_run):
+        """The thumbnail path is relative to MEDIA_ROOT."""
         def write_frame(command, **kwargs):
             with open(command[-1], "wb") as image:
                 image.write(b"jpeg")
@@ -241,6 +260,7 @@ class FfmpegUtilsTests(MediaTestCase):
         self.assertEqual(mock_run.call_count, 1)
 
     def test_create_thumbnail_falls_back_to_first_frame(self, mock_run):
+        """The first frame is tried if none is found at one second."""
         result = utils.create_thumbnail("/tmp/source.mp4", 8)
 
         self.assertIsNone(result)
@@ -252,6 +272,7 @@ class FfmpegUtilsTests(MediaTestCase):
 
 @patch("videoflix_app.signals.django_rq.enqueue")
 class HlsViewTests(MediaTestCase):
+    """Tests for the HLS manifest and segment endpoints."""
 
     MANIFEST = b"#EXTM3U\n#EXTINF:10.0,\n000.ts\n#EXT-X-ENDLIST\n"
     SEGMENT = b"\x47segment-bytes"
@@ -295,6 +316,7 @@ class HlsViewTests(MediaTestCase):
         return b"".join(response.streaming_content)
 
     def test_manifest_success(self, _):
+        """The manifest is returned with the HLS content type."""
         response = self.client.get(self.manifest_url())
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -304,16 +326,19 @@ class HlsViewTests(MediaTestCase):
         self.assertEqual(self.get_content(response), self.MANIFEST)
 
     def test_manifest_requires_authentication(self, _):
+        """The manifest returns 401 without authentication."""
         response = APIClient().get(self.manifest_url())
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_manifest_unknown_video(self, _):
+        """The manifest of an unknown video returns 404."""
         response = self.client.get(self.manifest_url(movie_id=999999))
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_manifest_unconverted_video(self, _):
+        """The manifest of an unconverted video returns 404."""
         Video.objects.filter(pk=self.video.pk).update(is_converted=False)
 
         response = self.client.get(self.manifest_url())
@@ -321,16 +346,19 @@ class HlsViewTests(MediaTestCase):
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_manifest_invalid_resolution(self, _):
+        """An unsupported resolution returns 404."""
         response = self.client.get(self.manifest_url(resolution="4k"))
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_manifest_missing_file(self, _):
+        """A manifest file that does not exist returns 404."""
         response = self.client.get(self.manifest_url(resolution="480p"))
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_segment_success(self, _):
+        """A segment is returned with the MPEG-TS content type."""
         response = self.client.get(self.segment_url())
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -338,6 +366,7 @@ class HlsViewTests(MediaTestCase):
         self.assertEqual(self.get_content(response), self.SEGMENT)
 
     def test_segment_without_trailing_slash(self, _):
+        """A segment is also served without a trailing slash."""
         url = f"/api/video/{self.video.pk}/720p/000.ts"
 
         response = self.client.get(url)
@@ -346,16 +375,19 @@ class HlsViewTests(MediaTestCase):
         self.assertEqual(response["Content-Type"], "video/MP2T")
 
     def test_segment_requires_authentication(self, _):
+        """A segment returns 401 without authentication."""
         response = APIClient().get(self.segment_url())
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_segment_missing_file(self, _):
+        """A segment file that does not exist returns 404."""
         response = self.client.get(self.segment_url(segment="999.ts"))
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_segment_invalid_name(self, _):
+        """Invalid segment names return 404."""
         for segment in ("index.m3u8", "000.mp4", "abc.ts", ".ts"):
             with self.subTest(segment=segment):
                 response = self.client.get(self.segment_url(segment=segment))
@@ -365,6 +397,7 @@ class HlsViewTests(MediaTestCase):
                 )
 
     def test_segment_path_traversal(self, _):
+        """Path traversal attempts in the URL return 404."""
         urls = [
             f"/api/video/{self.video.pk}/720p/..%2F..%2Fsecret.ts/",
             f"/api/video/{self.video.pk}/..%2F720p/000.ts/",
@@ -379,6 +412,7 @@ class HlsViewTests(MediaTestCase):
                 )
 
     def test_get_hls_file_path_rejects_traversal(self, _):
+        """Path traversal attempts raise Http404 in the helper."""
         for resolution, filename in [
             ("720p", "../720p/000.ts"),
             ("../720p", "000.ts"),
@@ -393,6 +427,7 @@ class HlsViewTests(MediaTestCase):
 
 @patch("videoflix_app.signals.django_rq.enqueue")
 class VideoListViewTests(MediaTestCase):
+    """Tests for the video list endpoint."""
 
     def setUp(self):
         self.client = APIClient()
@@ -407,11 +442,13 @@ class VideoListViewTests(MediaTestCase):
         )
 
     def test_requires_authentication(self, _):
+        """The video list returns 401 without authentication."""
         response = APIClient().get(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_lists_only_converted_videos(self, _):
+        """Only converted videos are listed."""
         converted = create_video(title="Ready", is_converted=True)
         create_video(title="Processing")
 
@@ -421,6 +458,7 @@ class VideoListViewTests(MediaTestCase):
         self.assertEqual([v["id"] for v in response.data], [converted.pk])
 
     def test_ordered_by_created_at_desc(self, _):
+        """Videos are ordered from newest to oldest."""
         old = create_video(title="Old", is_converted=True)
         middle = create_video(title="Middle", is_converted=True)
         new = create_video(title="New", is_converted=True)
@@ -437,6 +475,7 @@ class VideoListViewTests(MediaTestCase):
         )
 
     def test_order_within_category_is_newest_first(self, _):
+        """Videos of each category are ordered newest first."""
         now = timezone.now()
         for title, category, days in (
             ("Drama old", "Drama", 5),
@@ -461,6 +500,7 @@ class VideoListViewTests(MediaTestCase):
         self.assertEqual(actions, ["Action new", "Action old"])
 
     def test_response_fields(self, _):
+        """Each video contains exactly the expected fields."""
         create_video(is_converted=True)
 
         response = self.client.get(self.url)
@@ -480,6 +520,7 @@ class VideoListViewTests(MediaTestCase):
 
 @patch("videoflix_app.signals.django_rq.enqueue")
 class VideoAdminTests(MediaTestCase):
+    """Tests for the video admin."""
 
     def setUp(self):
         self.admin_user = User.objects.create_superuser(
@@ -490,6 +531,7 @@ class VideoAdminTests(MediaTestCase):
         self.client.force_login(self.admin_user)
 
     def test_is_converted_is_read_only(self, _):
+        """The is_converted field is not editable in the admin form."""
         video = create_video()
         url = reverse("admin:videoflix_app_video_change", args=[video.pk])
 
@@ -500,6 +542,7 @@ class VideoAdminTests(MediaTestCase):
         self.assertNotIn("is_converted", form_fields)
 
     def test_post_cannot_set_is_converted(self, _):
+        """A POST request cannot change the is_converted field."""
         video = create_video()
         url = reverse("admin:videoflix_app_video_change", args=[video.pk])
 
@@ -517,6 +560,7 @@ class VideoAdminTests(MediaTestCase):
 
 @patch("videoflix_app.signals.django_rq.enqueue")
 class VideoListCacheTests(MediaTestCase):
+    """Tests for the caching of the video list."""
 
     def setUp(self):
         self.client = APIClient()
@@ -536,6 +580,7 @@ class VideoListCacheTests(MediaTestCase):
         return [video["title"] for video in response.data]
 
     def test_response_is_cached(self, _):
+        """The video list is stored in the cache."""
         create_video(title="First", is_converted=True)
         self.get_titles()
 
@@ -544,6 +589,7 @@ class VideoListCacheTests(MediaTestCase):
         self.assertEqual([video["title"] for video in cached], ["First"])
 
     def test_cached_response_served_without_db_change(self, _):
+        """The cached list is served until it is invalidated."""
         create_video(title="First", is_converted=True)
         self.get_titles()
 
@@ -555,6 +601,7 @@ class VideoListCacheTests(MediaTestCase):
         self.assertEqual(self.get_titles(), ["First"])
 
     def test_cache_uses_ttl_setting(self, _):
+        """The list is cached with the CACHE_TTL setting."""
         with patch("videoflix_app.api.views.cache") as mock_cache:
             mock_cache.get.return_value = None
             self.get_titles()
@@ -564,6 +611,7 @@ class VideoListCacheTests(MediaTestCase):
         self.assertEqual(args[2], settings.CACHE_TTL)
 
     def test_cache_key_per_host(self, _):
+        """Each host has its own cache entry."""
         create_video(title="First", is_converted=True)
         self.get_titles()
         self.get_titles(HTTP_HOST="localhost")
@@ -572,6 +620,7 @@ class VideoListCacheTests(MediaTestCase):
         self.assertIsNotNone(cache.get("video_list:localhost"))
 
     def test_unauthenticated_gets_no_cached_data(self, _):
+        """Cached data is not returned without authentication."""
         create_video(title="First", is_converted=True)
         self.get_titles()
 
@@ -580,6 +629,7 @@ class VideoListCacheTests(MediaTestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_save_clears_cache_after_commit(self, _):
+        """Saving a video clears the cached list after the commit."""
         video = create_video(title="Old title", is_converted=True)
         self.get_titles()
 
@@ -591,6 +641,7 @@ class VideoListCacheTests(MediaTestCase):
         self.assertEqual(self.get_titles(), ["New title"])
 
     def test_delete_clears_cache_after_commit(self, _):
+        """Deleting a video clears the cached list after the commit."""
         video = create_video(title="Deleted", is_converted=True)
         self.get_titles()
 
@@ -602,6 +653,7 @@ class VideoListCacheTests(MediaTestCase):
     @patch("videoflix_app.api.tasks.create_thumbnail", return_value=None)
     @patch("videoflix_app.api.tasks.convert_to_hls")
     def test_conversion_clears_cache(self, _hls, _thumb, _enqueue):
+        """A finished conversion makes the video visible in the list."""
         video = create_video(title="New video")
         self.assertEqual(self.get_titles(), [])
 
@@ -610,6 +662,7 @@ class VideoListCacheTests(MediaTestCase):
         self.assertEqual(self.get_titles(), ["New video"])
 
     def test_clear_only_removes_video_lists(self, _):
+        """Clearing the list cache keeps other cache keys."""
         cache.set("video_list:a", [1])
         cache.set("video_list:b", [2])
         cache.set("other_key", "keep")
