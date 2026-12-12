@@ -43,5 +43,5 @@ def convert_video(video_id):
             fields["thumbnail_url"] = thumbnail_path
 
     Video.objects.filter(pk=video_id).update(**fields)
-    
+
     clear_video_list_cache()

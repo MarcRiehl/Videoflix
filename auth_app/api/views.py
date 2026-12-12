@@ -1,6 +1,11 @@
 from django.conf import settings
 from rest_framework_simplejwt.views import TokenObtainPairView
-from .serializers import EmailTokenObtainPairSerializer, RegistrationSerializer, PasswordResetSerializer, PasswordConfirmSerializer
+from .serializers import (
+    EmailTokenObtainPairSerializer,
+    PasswordConfirmSerializer,
+    PasswordResetSerializer,
+    RegistrationSerializer,
+)
 from rest_framework.views import APIView
 
 from django.db import transaction
@@ -15,7 +20,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
-from .utils import (account_activation_token,password_reset_token)
+from .utils import account_activation_token, password_reset_token
 
 
 User = get_user_model()
@@ -68,6 +73,7 @@ class RegistrationView(APIView):
             status=status.HTTP_201_CREATED
         )
 
+
 class ActivationView(APIView):
     """GET /api/activate/<uidb64>/<token>/"""
 
@@ -113,7 +119,6 @@ class ActivationView(APIView):
             {"message": "Account successfully activated."},
             status=status.HTTP_200_OK
         )
-
 
 
 class LoginView(TokenObtainPairView):
@@ -196,6 +201,7 @@ class LoginView(TokenObtainPairView):
         token = AccessToken(str(access))
         return User.objects.get(id=token["user_id"])
 
+
 class LogoutView(APIView):
     """POST /api/logout/"""
 
@@ -255,6 +261,7 @@ class LogoutView(APIView):
         )
 
         return response
+
 
 class CookieTokenRefreshView(APIView):
     """POST /api/token/refresh/"""
@@ -329,6 +336,7 @@ class CookieTokenRefreshView(APIView):
 
         return response
 
+
 class PasswordResetView(APIView):
     """POST /api/password_reset/"""
 
@@ -369,6 +377,7 @@ class PasswordResetView(APIView):
             },
             status=status.HTTP_200_OK
         )
+
 
 class PasswordConfirmView(APIView):
     """POST /api/password_confirm/<uidb64>/<token>/"""
@@ -417,5 +426,3 @@ class PasswordConfirmView(APIView):
             {"detail": "Password successfully reset."},
             status=status.HTTP_200_OK
         )
-
-

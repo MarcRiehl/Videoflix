@@ -9,10 +9,12 @@ from rest_framework import serializers
 
 User = get_user_model()
 
+
 class EmailTokenObtainPairSerializer(TokenObtainPairSerializer):
     """Create a JWT pair from an email and password."""
 
     username_field = "email"
+
 
 class RegistrationSerializer(serializers.ModelSerializer):
     """Validate registration data and create an inactive user."""
@@ -123,6 +125,7 @@ class PasswordResetSerializer(serializers.Serializer):
         """
         return value.lower()
 
+
 class PasswordConfirmSerializer(serializers.Serializer):
     """Validate the new password of a password reset."""
 
@@ -154,5 +157,3 @@ class PasswordConfirmSerializer(serializers.Serializer):
             })
 
         return attrs
-
-

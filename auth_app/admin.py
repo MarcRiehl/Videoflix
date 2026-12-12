@@ -6,6 +6,7 @@ from .api.forms import UsernameAdminAuthenticationForm
 
 admin.site.login_form = UsernameAdminAuthenticationForm
 
+
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
     ordering = ("username",)

@@ -20,7 +20,11 @@ class Video(models.Model):
     description = models.TextField()
     thumbnail_url = models.ImageField(upload_to="thumbnails/", blank=True)
     video_file = models.FileField(upload_to="videos/")
-    category = models.CharField(max_length=100, choices=CATEGORY_CHOICES, default="Uncategorized")
+    category = models.CharField(
+        max_length=100,
+        choices=CATEGORY_CHOICES,
+        default="Uncategorized",
+    )
     is_converted = models.BooleanField(default=False)
 
     def __str__(self):

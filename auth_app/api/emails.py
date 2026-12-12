@@ -36,6 +36,7 @@ def build_frontend_url(page, uid, token):
     query = urlencode({"uid": uid, "token": token})
     return f"{settings.FRONTEND_URL}/{page}?{query}"
 
+
 def send_activation_email(user):
     """Send the account activation email as plain text and HTML.
 
@@ -150,7 +151,8 @@ Your Videoflix team!
                                 <p>
                                     Thank you for registering with Videoflix.
                                     To complete your registration and verify
-                                    your email address, please click the link below:
+                                    your email address, please click the link
+                                    below:
                                 </p>
 
                                 <!-- Activation button -->
@@ -277,9 +279,10 @@ Your Videoflix team!
                                 <p>Hello,</p>
 
                                 <p>
-                                    we recently received a request to reset your password. 
-                                    If you made this request, 
-                                    please click on the following link to reset your password:
+                                    we recently received a request to reset
+                                    your password. If you made this request,
+                                    please click on the following link to reset
+                                    your password:
                                 </p>
 
                                 <table role="presentation" cellspacing="0"
@@ -296,12 +299,12 @@ Your Videoflix team!
                                         </td>
                                     </tr>
                                 </table>
-								<p>
-                                   Please note that for security reasons, 
+                                <p>
+                                   Please note that for security reasons,
                                    this link is only valid for 20 hours.
                                 </p>
                                 <p>
-                                    If you did not request a password reset, 
+                                    If you did not request a password reset,
                                     please ignore this email.
                                 </p>
 
@@ -313,7 +316,8 @@ Your Videoflix team!
                             </td>
                         </tr>
                         <tr>
-                            <td align="left" style="padding: 0px 20px 30px 20px;">
+                            <td align="left"
+                                style="padding: 0px 20px 30px 20px;">
                                 <img src="{logo_url}"
                                      alt="Videoflix Logo"
                                      width="300"
