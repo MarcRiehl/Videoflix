@@ -1,0 +1,21 @@
+{% extends "emails/base.html" %}
+
+{% block title %}Activate your Videoflix account{% endblock %}
+
+{% block content %}
+                            <p>Hello {{ username }},</p>
+
+                            <p>
+                                Thank you for registering with Videoflix.
+                                To complete your registration and verify
+                                your email address, please click the link
+                                below:
+                            </p>
+
+                            {% include "emails/button.html" with url=activation_url label="Activate account" %}
+
+                            <p>
+                                If you did not create an account with us,
+                                please disregard this email.
+                            </p>
+{% endblock %}

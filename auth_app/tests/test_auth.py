@@ -254,6 +254,19 @@ class RegistrationViewTests(TestCase):
         self.assertIn("Hello new,", email.body)
         self.assertIn("<p>Hello new,</p>", html_content)
 
+    def test_activation_email_uses_templates(self):
+        """The activation email is built from the text and HTML templates."""
+        self.client.post(self.url, self.payload, format="json")
+
+        email = mail.outbox[0]
+        html_content, mimetype = email.alternatives[0]
+        self.assertEqual(email.subject, "Activate your Videoflix account")
+        self.assertEqual(mimetype, "text/html")
+        self.assertTrue(email.body.startswith("Hello new,"))
+        self.assertNotIn("&amp;", email.body)
+        self.assertIn(">Activate account</a>", html_content)
+        self.assertIn(f'src="{settings.LOGO_URL}"', html_content)
+
     def test_register_duplicate_email(self):
         """A registered email returns 400 and sends no email."""
         create_user(email="new@example.com")
@@ -675,6 +688,26 @@ class PasswordResetViewTests(TestCase):
         self.assertTrue(
             password_reset_token.check_token(self.user, query["token"][0])
         )
+
+    def test_reset_email_uses_templates(self):
+        """The reset email is built from the text and HTML templates."""
+        self.client.post(
+            self.url, {"email": "user@example.com"}, format="json"
+        )
+
+        email = mail.outbox[0]
+        html_content, mimetype = email.alternatives[0]
+        link = next(
+            line.strip() for line in email.body.splitlines()
+            if "confirm_password.html" in line
+        )
+        self.assertEqual(email.subject, "Reset your Videoflix password")
+        self.assertEqual(mimetype, "text/html")
+        self.assertTrue(email.body.startswith("Hello testuser,"))
+        self.assertIn("<p>Hello testuser,</p>", html_content)
+        self.assertNotIn("&amp;", email.body)
+        self.assertIn(f'href="{link.replace("&", "&amp;")}"', html_content)
+        self.assertIn(f'src="{settings.LOGO_URL}"', html_content)
 
     def test_reset_email_case_insensitive(self):
         """The user is found regardless of the case of the email."""

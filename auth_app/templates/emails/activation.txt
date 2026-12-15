@@ -1,0 +1,15 @@
+{% autoescape off %}Hello {{ username }},
+
+Thank you for registering with Videoflix.
+To complete your registration and verify your email address,
+please click the following link:
+
+{{ activation_url }}
+
+If you did not create an account with us,
+please disregard this email.
+
+Best regards,
+
+Your Videoflix team!
+{% endautoescape %}
