@@ -18,7 +18,8 @@ PostgreSQL, Redis or ffmpeg on your machine.
 - Password reset by email
 - Video upload in the Django admin panel
 - Automatic conversion to HLS in 480p, 720p and 1080p, including a thumbnail
-- Background processing with a task queue (Django RQ)
+- Background processing with Django RQ: emails in the queue `default`,
+  video conversion in the queue `low`, each with its own worker
 - Cached video list (Redis)
 - Video files are only available to logged-in users
 
@@ -96,7 +97,7 @@ docker compose up --build -d
 
 The first build takes a few minutes. On startup, the backend container
 collects the static files, runs the database migrations, creates the admin
-user and starts the task queue worker.
+user and starts one task queue worker for emails and one for videos.
 
 ### 5. Check the installation
 
@@ -109,7 +110,7 @@ These four containers should be running:
 | Container | Purpose |
 |---|---|
 | `videoflix_web` | Nginx, available on port 8000 |
-| `videoflix_backend` | Django, Gunicorn and the RQ worker |
+| `videoflix_backend` | Django, Gunicorn and the two RQ workers |
 | `videoflix_database` | PostgreSQL |
 | `videoflix_redis` | Redis |
 
@@ -160,7 +161,7 @@ With `DEBUG=False`, the login cookies are only sent over HTTPS.
    and video file. The thumbnail is optional. If it is missing, it is created
    from the video.
 2. The video is converted in the background. This can take several minutes,
-   depending on its length. A conversion is stopped after 15 minutes.
+   depending on its length. A conversion is stopped after 60 minutes.
 3. When the conversion is finished, `is_converted` is set in the admin panel
    and the video appears in the frontend.
 4. Open the frontend at `http://127.0.0.1:5500`, sign up, activate the account
@@ -205,7 +206,7 @@ Available resolutions: `480p`, `720p` and `1080p`.
 |---|---|
 | `docker compose exec backend python manage.py test` | Run the tests |
 | `docker compose logs -f backend` | Follow the backend logs |
-| `docker compose restart backend` | Restart the backend and the worker |
+| `docker compose restart backend` | Restart the backend and the workers |
 | `docker compose up --build -d` | Rebuild, for example after changing `requirements.txt` |
 | `docker compose down` | Stop and remove the containers, data is kept |
 | `docker compose down -v` | Also **delete all data**, including users and videos |
@@ -219,8 +220,9 @@ Check the logs with `docker compose logs backend`.
 Stop the other application, because the frontend expects the API on port 8000.
 
 **No email arrives or the registration fails**
-Check the `EMAIL_*` variables and the spam folder. SMTP errors are shown in
-the backend logs.
+Check the `EMAIL_*` variables and the spam folder. Emails are sent by the
+worker of the queue `default` and retried three times after 10, 30 and
+60 seconds. SMTP errors are shown in the backend logs.
 
 **A video does not appear in the frontend**
 Check in the admin panel whether `is_converted` is set. If it is not set, the

@@ -7,6 +7,8 @@ from .api.tasks import convert_video
 from .api.utils import clear_video_list_cache, delete_hls_files
 from .models import Video
 
+CONVERSION_QUEUE = "low"
+
 
 @receiver(post_save, sender=Video)
 @receiver(post_delete, sender=Video)
@@ -55,8 +57,8 @@ def enqueue_video_conversion(sender, instance, created, **kwargs):
     """Queue the conversion for new videos and replaced video files.
 
     If the file was replaced, the video is marked as not converted and the
-    previous file is deleted. The job is queued after the transaction is
-    committed.
+    previous file is deleted. The job is queued in the conversion queue
+    after the transaction is committed.
 
     Args:
         sender (type[Video]): The model class that sent the signal.
@@ -80,7 +82,9 @@ def enqueue_video_conversion(sender, instance, created, **kwargs):
 
     video_id = instance.pk
     transaction.on_commit(
-        lambda: django_rq.enqueue(convert_video, video_id)
+        lambda: django_rq.get_queue(CONVERSION_QUEUE).enqueue(
+            convert_video, video_id
+        )
     )
 
 

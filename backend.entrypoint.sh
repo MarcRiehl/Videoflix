@@ -26,6 +26,9 @@ else:
     print(f"Superuser '{username}' already exists.")
 EOF
 
-python manage.py rqworker default &
+# Separate workers, so a long video conversion does not delay emails.
+# The scheduler is needed for the delayed retries of email jobs.
+python manage.py rqworker default --with-scheduler &
+python manage.py rqworker low &
 
 exec gunicorn core.wsgi:application --bind 0.0.0.0:8000 --workers 2 --worker-class gthread --threads 4 --reload

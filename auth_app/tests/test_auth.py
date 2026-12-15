@@ -14,6 +14,13 @@ from rest_framework_simplejwt.exceptions import InvalidToken
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from auth_app.api.authentication import CookieJWTAuthentication
+from auth_app.api.tasks import (
+    MAIL_QUEUE,
+    MAIL_RETRY_INTERVALS,
+    enqueue_email_job,
+    send_activation_email_job,
+    send_password_reset_email_job,
+)
 from auth_app.api.serializers import (
     PasswordConfirmSerializer,
     RegistrationSerializer,
@@ -41,6 +48,24 @@ def create_user(email="user@example.com", password=VALID_PASSWORD,
 def encode_uid(user):
     """Return the base64 encoded primary key of a user."""
     return urlsafe_base64_encode(force_bytes(user.pk))
+
+
+def run_email_job_now(job, user_id):
+    """Run an email job directly instead of queueing it."""
+    job(user_id)
+
+
+class SyncEmailJobsMixin:
+    """Run email jobs directly, so tests can check mail.outbox."""
+
+    def setUp(self):
+        super().setUp()
+        patcher = patch(
+            "auth_app.api.views.enqueue_email_job",
+            side_effect=run_email_job_now,
+        )
+        self.mock_enqueue_email = patcher.start()
+        self.addCleanup(patcher.stop)
 
 
 class RegistrationSerializerTests(TestCase):
@@ -193,10 +218,11 @@ class PasswordConfirmSerializerTests(TestCase):
         self.assertIn("new_password", serializer.errors)
 
 
-class RegistrationViewTests(TestCase):
+class RegistrationViewTests(SyncEmailJobsMixin, TestCase):
     """Tests for the registration endpoint."""
 
     def setUp(self):
+        super().setUp()
         self.client = APIClient()
         self.url = reverse("register")
         self.payload = {
@@ -334,15 +360,22 @@ class RegistrationViewTests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    @patch("auth_app.api.views.send_activation_email")
-    def test_register_rolls_back_when_email_fails(self, mock_send):
-        """No user is saved if sending the email fails."""
-        mock_send.side_effect = Exception("SMTP error")
+    def test_register_queues_activation_email(self):
+        """Registration queues the activation email job for the user."""
+        self.client.post(self.url, self.payload, format="json")
 
-        with self.assertRaises(Exception):
-            self.client.post(self.url, self.payload, format="json")
+        user = User.objects.get(email="new@example.com")
+        self.mock_enqueue_email.assert_called_once_with(
+            send_activation_email_job, user.pk
+        )
 
-        self.assertFalse(User.objects.filter(email="new@example.com").exists())
+    def test_register_duplicate_queues_no_email(self):
+        """A rejected registration queues no email job."""
+        create_user(email="new@example.com")
+
+        self.client.post(self.url, self.payload, format="json")
+
+        self.mock_enqueue_email.assert_not_called()
 
 
 class ActivationViewTests(TestCase):
@@ -647,10 +680,11 @@ class CookieTokenRefreshViewTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
 
-class PasswordResetViewTests(TestCase):
+class PasswordResetViewTests(SyncEmailJobsMixin, TestCase):
     """Tests for the password reset endpoint."""
 
     def setUp(self):
+        super().setUp()
         self.client = APIClient()
         self.url = reverse("password_reset")
         self.user = create_user()
@@ -895,3 +929,69 @@ class CookieJWTAuthenticationTests(TestCase):
 
         with self.assertRaises(InvalidToken):
             self.auth.authenticate(request)
+
+
+class EmailTaskTests(TestCase):
+    """Tests for the email jobs of the RQ mail queue."""
+
+    @patch("auth_app.api.tasks.django_rq.get_queue")
+    def test_enqueue_uses_mail_queue_after_commit(self, mock_get_queue):
+        """The job is queued in the mail queue after the commit."""
+        with self.captureOnCommitCallbacks(execute=False) as callbacks:
+            enqueue_email_job(send_activation_email_job, 42)
+
+        mock_get_queue.assert_not_called()
+        callbacks[0]()
+
+        mock_get_queue.assert_called_once_with(MAIL_QUEUE)
+        self.assertEqual(MAIL_QUEUE, "default")
+        enqueue = mock_get_queue.return_value.enqueue
+        args, kwargs = enqueue.call_args
+        self.assertEqual(args, (send_activation_email_job, 42))
+        self.assertEqual(kwargs["retry"].max, 3)
+        self.assertEqual(kwargs["retry"].intervals, MAIL_RETRY_INTERVALS)
+
+    def test_activation_job_sends_email(self):
+        """The activation job sends the email to an inactive user."""
+        user = create_user(is_active=False)
+
+        send_activation_email_job(user.pk)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+
+    def test_activation_job_skips_active_or_unknown_user(self):
+        """No activation email for active or deleted users."""
+        user = create_user(is_active=True)
+
+        send_activation_email_job(user.pk)
+        send_activation_email_job(999999)
+
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_password_reset_job_sends_email(self):
+        """The password reset job sends the email to an active user."""
+        user = create_user(is_active=True)
+
+        send_password_reset_email_job(user.pk)
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+
+    def test_password_reset_job_skips_inactive_or_unknown_user(self):
+        """No password reset email for inactive or deleted users."""
+        user = create_user(is_active=False)
+
+        send_password_reset_email_job(user.pk)
+        send_password_reset_email_job(999999)
+
+        self.assertEqual(len(mail.outbox), 0)
+
+    @patch("auth_app.api.tasks.send_activation_email")
+    def test_job_raises_on_smtp_error(self, mock_send):
+        """A failing send raises, so RQ can retry the job."""
+        mock_send.side_effect = OSError("SMTP down")
+        user = create_user(is_active=False)
+
+        with self.assertRaises(OSError):
+            send_activation_email_job(user.pk)

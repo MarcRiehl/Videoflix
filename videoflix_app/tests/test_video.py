@@ -58,8 +58,15 @@ class MediaTestCase(TestCase):
         shutil.rmtree(TEMP_MEDIA_ROOT, ignore_errors=True)
         super().tearDownClass()
 
+    def assert_conversion_queued(self, mock_get_queue, video_id):
+        """Assert that the conversion was queued once in the low queue."""
+        mock_get_queue.assert_called_once_with("low")
+        mock_get_queue.return_value.enqueue.assert_called_once_with(
+            convert_video, video_id
+        )
 
-@patch("videoflix_app.signals.django_rq.enqueue")
+
+@patch("videoflix_app.signals.django_rq.get_queue")
 class VideoSignalTests(MediaTestCase):
     """Tests for the signals that run when videos are saved or deleted."""
 
@@ -68,7 +75,7 @@ class VideoSignalTests(MediaTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             video = create_video()
 
-        mock_enqueue.assert_called_once_with(convert_video, video.pk)
+        self.assert_conversion_queued(mock_enqueue, video.pk)
 
     def test_enqueue_waits_for_commit(self, mock_enqueue):
         """The job is only queued after the transaction is committed."""
@@ -78,7 +85,7 @@ class VideoSignalTests(MediaTestCase):
         mock_enqueue.assert_not_called()
         for callback in callbacks:
             callback()
-        mock_enqueue.assert_called_once_with(convert_video, video.pk)
+        self.assert_conversion_queued(mock_enqueue, video.pk)
 
     def test_new_video_is_not_converted(self, mock_enqueue):
         """A new video is not marked as converted."""
@@ -107,7 +114,7 @@ class VideoSignalTests(MediaTestCase):
             video.video_file = SimpleUploadedFile("new.mp4", b"new content")
             video.save()
 
-        mock_enqueue.assert_called_once_with(convert_video, video.pk)
+        self.assert_conversion_queued(mock_enqueue, video.pk)
         video.refresh_from_db()
         self.assertFalse(video.is_converted)
         self.assertFalse(os.path.exists(old_path))
@@ -129,7 +136,7 @@ class VideoSignalTests(MediaTestCase):
         self.assertFalse(os.path.exists(utils.get_hls_dir(video.pk)))
 
 
-@patch("videoflix_app.signals.django_rq.enqueue")
+@patch("videoflix_app.signals.django_rq.get_queue")
 @patch("videoflix_app.api.tasks.create_thumbnail")
 @patch("videoflix_app.api.tasks.convert_to_hls")
 class ConvertVideoTaskTests(MediaTestCase):
@@ -268,7 +275,7 @@ class FfmpegUtilsTests(MediaTestCase):
         self.assertEqual(seconds, ["1", "0"])
 
 
-@patch("videoflix_app.signals.django_rq.enqueue")
+@patch("videoflix_app.signals.django_rq.get_queue")
 class HlsViewTests(MediaTestCase):
     """Tests for the HLS manifest and segment endpoints."""
 
@@ -276,7 +283,7 @@ class HlsViewTests(MediaTestCase):
     SEGMENT = b"\x47segment-bytes"
 
     def setUp(self):
-        with patch("videoflix_app.signals.django_rq.enqueue"):
+        with patch("videoflix_app.signals.django_rq.get_queue"):
             self.video = create_video(is_converted=True)
         self.write_hls_file("720p", "index.m3u8", self.MANIFEST)
         self.write_hls_file("720p", "000.ts", self.SEGMENT)
@@ -423,7 +430,7 @@ class HlsViewTests(MediaTestCase):
                     )
 
 
-@patch("videoflix_app.signals.django_rq.enqueue")
+@patch("videoflix_app.signals.django_rq.get_queue")
 class VideoListViewTests(MediaTestCase):
     """Tests for the video list endpoint."""
 
@@ -516,7 +523,7 @@ class VideoListViewTests(MediaTestCase):
         )
 
 
-@patch("videoflix_app.signals.django_rq.enqueue")
+@patch("videoflix_app.signals.django_rq.get_queue")
 class VideoAdminTests(MediaTestCase):
     """Tests for the video admin."""
 
@@ -556,7 +563,7 @@ class VideoAdminTests(MediaTestCase):
         self.assertFalse(video.is_converted)
 
 
-@patch("videoflix_app.signals.django_rq.enqueue")
+@patch("videoflix_app.signals.django_rq.get_queue")
 class VideoListCacheTests(MediaTestCase):
     """Tests for the caching of the video list."""
 

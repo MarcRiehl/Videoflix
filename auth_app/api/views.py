@@ -8,13 +8,16 @@ from .serializers import (
 )
 from rest_framework.views import APIView
 
-from django.db import transaction
 from django.utils.http import urlsafe_base64_decode
 from django.contrib.auth import get_user_model
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import AllowAny
-from .emails import send_activation_email, send_password_reset_email
+from .tasks import (
+    enqueue_email_job,
+    send_activation_email_job,
+    send_password_reset_email_job,
+)
 from rest_framework_simplejwt.tokens import AccessToken
 
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -32,10 +35,9 @@ class RegistrationView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        """Register a new user and send the activation email.
+        """Register a new user and queue the activation email.
 
-        Creating the user and sending the email share one transaction, so
-        the user is not saved if sending fails.
+        The email is sent by the RQ worker of the mail queue.
 
         Args:
             request (Request): The request with the registration data.
@@ -57,10 +59,9 @@ class RegistrationView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        with transaction.atomic():
-            user = serializer.save()
-
-            uid, token = send_activation_email(user)
+        user = serializer.save()
+        enqueue_email_job(send_activation_email_job, user.pk)
+        token = account_activation_token.make_token(user)
 
         return Response(
             {
@@ -369,7 +370,7 @@ class PasswordResetView(APIView):
         ).first()
 
         if user:
-            send_password_reset_email(user)
+            enqueue_email_job(send_password_reset_email_job, user.pk)
 
         return Response(
             {
