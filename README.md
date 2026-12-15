@@ -11,6 +11,26 @@ HLS in the background and streamed to logged-in users.
 The whole backend runs in Docker. You do not need to install Python,
 PostgreSQL, Redis or ffmpeg on your machine.
 
+## Table of Contents
+
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Prerequisites](#prerequisites)
+- [Installation](#installation)
+  - [1. Clone the repository](#1-clone-the-repository)
+  - [2. Create the `.env` file](#2-create-the-env-file)
+  - [3. Edit the `.env` file](#3-edit-the-env-file)
+  - [4. Build and start the containers](#4-build-and-start-the-containers)
+  - [5. Check the installation](#5-check-the-installation)
+- [Environment Variables](#environment-variables)
+- [Usage](#usage)
+- [API Endpoints](#api-endpoints)
+  - [Authentication](#authentication)
+  - [Videos](#videos)
+- [Useful Commands](#useful-commands)
+- [Troubleshooting](#troubleshooting)
+- [License](#license)
+
 ## Features
 
 - Registration with account activation by email
