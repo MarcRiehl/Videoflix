@@ -17,7 +17,7 @@ from .utils import (
 
 
 class VideoListView(ListAPIView):
-
+    """Returns a cached list of all converted videos, ordered by newest first."""
     queryset = Video.objects.filter(is_converted=True).order_by(
         "-created_at", "-id"
     )

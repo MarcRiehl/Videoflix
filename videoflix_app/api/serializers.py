@@ -4,7 +4,7 @@ from videoflix_app.models import Video
 
 
 class VideoSerializer(serializers.ModelSerializer):
-
+    """Serializes video objects with their essential details for display."""
     class Meta:
         model = Video
         fields = [
