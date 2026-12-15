@@ -4,12 +4,23 @@ from django.contrib.auth import authenticate
 
 
 class UsernameAdminAuthenticationForm(AdminAuthenticationForm):
+    """Admin login form that asks for the username instead of the email."""
+
     username = forms.CharField(
         label="Username",
         widget=forms.TextInput(attrs={"autofocus": True})
     )
 
     def clean(self):
+        """Authenticate the user with the entered username and password.
+
+        Returns:
+            dict: The cleaned form data.
+
+        Raises:
+            ValidationError: If the username or password is wrong, or if the
+                user is inactive or not a staff member.
+        """
         username = self.cleaned_data.get("username")
         password = self.cleaned_data.get("password")
 

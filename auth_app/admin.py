@@ -9,6 +9,8 @@ admin.site.login_form = UsernameAdminAuthenticationForm
 
 @admin.register(User)
 class CustomUserAdmin(UserAdmin):
+    """Admin view of the users, sorted and searchable by username."""
+
     ordering = ("username",)
 
     list_display = (
